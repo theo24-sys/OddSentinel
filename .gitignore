@@ -12,6 +12,7 @@ next-env.d.ts
 .vercel
 *.log
 .cloud-attachments/
+supabase/.temp/
 
 .vercel
 .env*
