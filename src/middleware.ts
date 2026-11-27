@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
+import { getSupabaseAuthConfig } from "@/lib/supabase/config";
 
 // Keep page and API authorization ahead of route handlers.
 function safeDestination(value: string | null, origin: string): string {
@@ -27,14 +28,13 @@ export async function middleware(request: NextRequest) {
 
   const isLoginPage = pathname === "/login";
   const isApiRoute = pathname.startsWith("/api/");
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseConfig = getSupabaseAuthConfig();
 
-  if (!supabaseUrl || !supabaseAnonKey) {
+  if (!supabaseConfig) {
     if (isLoginPage) return response;
     if (isApiRoute) {
       return NextResponse.json(
-        { error: "Supabase authentication is not configured." },
+        { error: "Supabase authentication URL is invalid or the public anon key is not configured." },
         { status: 503, headers: { "Cache-Control": "no-store" } },
       );
     }
@@ -46,7 +46,7 @@ export async function middleware(request: NextRequest) {
     return redirect;
   }
 
-  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+  const supabase = createServerClient(supabaseConfig.url, supabaseConfig.anonKey, {
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(cookiesToSet) {

@@ -97,7 +97,7 @@ export function PhoneOtpForm({ configured, returnTo }: PhoneOtpFormProps) {
   if (!configured) {
     return (
       <div className="rounded-lg border border-caution-500/30 bg-caution-500/[0.07] px-4 py-3 text-sm text-caution-700">
-        Phone sign-in is unavailable until the Supabase URL and public anon key are configured.
+        Phone sign-in is unavailable. Check that the Supabase URL is a valid HTTP(S) URL and the public anon key is configured.
       </div>
     );
   }

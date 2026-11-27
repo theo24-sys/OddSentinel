@@ -1,5 +1,6 @@
 import { PhoneOtpForm } from "@/components/phone-otp-form";
 import Image from "next/image";
+import { getSupabaseAuthConfig } from "@/lib/supabase/config";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +11,7 @@ export default async function LoginPage({
 }) {
   const { next } = await searchParams;
   const returnTo = next?.startsWith("/") && !next.startsWith("//") ? next : "/";
-  const configured = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
+  const configured = getSupabaseAuthConfig() !== null;
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
