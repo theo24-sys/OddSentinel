@@ -253,8 +253,9 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
     },
 
     async getTeams(competitionId: string): Promise<ProviderResult<Team[]>> {
-      const leagueId = Number.parseInt(competitionId.split(":")[1] ?? "", 10);
-      if (!Number.isFinite(leagueId)) {
+      const competition = competitionId.match(/^sm:\d+:(\d+)$/);
+      const seasonId = Number.parseInt(competition?.[1] ?? "", 10);
+      if (!Number.isSafeInteger(seasonId) || seasonId <= 0) {
         throw new ProviderFailure({
           providerId: PROVIDER_ID,
           operation: "getTeams",
@@ -262,9 +263,9 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
           detail: `competitionId ${competitionId} is not an sm:<leagueId>:<seasonId> reference`,
         });
       }
-      const league = await get<SmLeague>("getTeams", `/leagues/${leagueId}?include=teams`);
+      const result = await getAll<SmTeam>("getTeams", `/teams/seasons/${seasonId}`);
       return {
-        data: (league.teams ?? []).map((team) => ({
+        data: result.data.map((team) => ({
           id: `sm-team:${team.id}`,
           name: team.name,
           shortName: team.short_code ?? team.name,
@@ -272,7 +273,7 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
         })),
         source: PROVIDER_ID,
         fetchedAt: new Date().toISOString(),
-        requestsUsed: 1,
+        requestsUsed: result.requestsUsed,
       };
     },
 

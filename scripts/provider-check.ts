@@ -311,8 +311,12 @@ async function main(): Promise<void> {
   const requestUrls: string[] = [];
   resetProvider("sportmonks");
   globalThis.fetch = async (input) => {
-    requestUrls.push(String(input));
-    return new Response(JSON.stringify({ data: [], meta: { pagination: { has_more: false } } }), {
+    const url = String(input);
+    requestUrls.push(url);
+    const data = url.includes("/teams/seasons/27897")
+      ? [{ id: 445, name: "Team A", short_code: "TA" }]
+      : [];
+    return new Response(JSON.stringify({ data, meta: { pagination: { has_more: false } } }), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
@@ -325,6 +329,14 @@ async function main(): Promise<void> {
       requestUrls[0]?.includes("/fixtures/between/2026-01-01/2026-01-15") === true &&
         !requestUrls[0]?.includes("filters="),
     );
+
+    requestUrls.length = 0;
+    const teams = await sportmonks.getTeams("sm:271:27897");
+    check(
+        "Sportmonks teams use the supported season endpoint",
+        requestUrls[0]?.includes("/teams/seasons/27897") === true && !requestUrls[0]?.includes("include=teams"),
+    );
+    check("Sportmonks team IDs map from the season response", teams.data[0]?.id === "sm-team:445");
 
     requestUrls.length = 0;
     const history = await sportmonks.getResults(new Date("2025-01-01T00:00:00Z"), new Date("2026-01-01T00:00:00Z"));
