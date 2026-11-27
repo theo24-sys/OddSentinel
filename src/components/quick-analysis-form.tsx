@@ -82,10 +82,12 @@ export function QuickAnalysisForm() {
       const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
       GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
       const loadingTask = getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
-      const pdf = await loadingTask.promise;
+      let pageCount = 0;
       let extractedText = "";
 
       try {
+        const pdf = await loadingTask.promise;
+        pageCount = pdf.numPages;
         if (pdf.numPages > MAX_PDF_PAGES) {
           throw new Error(`PDFs are limited to ${MAX_PDF_PAGES} pages.`);
         }
@@ -117,7 +119,7 @@ export function QuickAnalysisForm() {
       }
 
       setText(combinedText);
-      setPdfNotice(`Extracted selectable text from ${pdf.numPages} page(s) of ${file.name}. Review it, then analyse.`);
+      setPdfNotice(`Extracted selectable text from ${pageCount} page(s) of ${file.name}. Review it, then analyse.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not extract text from this PDF.");
     } finally {
