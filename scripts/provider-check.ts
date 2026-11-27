@@ -347,6 +347,10 @@ async function main(): Promise<void> {
     const competitions = await sportmonks.getCompetitions();
     check("Sportmonks league metadata paginates at 50 per page", competitions.data.length === 2);
     check(
+      "Sportmonks includes current season metadata",
+      requestUrls[0]?.includes("include=country;currentSeason") === true,
+    );
+    check(
       "Sportmonks requests later league pages",
       requestUrls.some((url) => url.includes("per_page=50&page=2")) && competitions.requestsUsed === 2,
     );

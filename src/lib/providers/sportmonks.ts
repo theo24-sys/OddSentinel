@@ -239,7 +239,7 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
     id: meta.id,
     displayName: meta.name,
     async getCompetitions(): Promise<ProviderResult<Competition[]>> {
-      const result = await getAll<SmLeague>("getCompetitions", "/leagues?include=country", 50);
+      const result = await getAll<SmLeague>("getCompetitions", "/leagues?include=country;currentSeason", 50);
       return {
         data: result.data.map((league) => ({
           id: `sm:${league.id}:${league.current_season?.id ?? 0}`,
