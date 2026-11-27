@@ -1,6 +1,6 @@
 import type { Competition, Fixture, HistoricalMatch, OddsSnapshot, Season, Team } from "@/lib/domain/types";
 import { z } from "zod";
-import { getProviders, getProviderStatus } from "@/lib/providers";
+import { getFootballProviderById, getProviders, getProviderStatus } from "@/lib/providers";
 import type { FixtureReference } from "@/lib/providers/types";
 import { getAdminSupabase, type Json } from "./supabase";
 import type { FootballDataset } from "./dataset";
@@ -222,11 +222,12 @@ export async function runLiveIngestion(): Promise<IngestionReport> {
   const to = new Date(now.getTime() + FIXTURE_LOOKAHEAD_DAYS * 86_400_000);
   const warnings: string[] = [];
 
-  const competitionResult = await providers.football.getCompetitions();
   const fixtureResult = await providers.football.getFixtures(now, to);
+  const footballProvider = getFootballProviderById(fixtureResult.source);
+  const competitionResult = await footballProvider.getCompetitions();
   let historyResult: Awaited<ReturnType<typeof providers.football.getResults>> | null = null;
   try {
-    historyResult = await providers.football.getResults(from, now);
+    historyResult = await footballProvider.getResults(from, now);
   } catch (error) {
     warnings.push(`Historical results were not refreshed: ${error instanceof Error ? error.message : "unknown provider error"}`);
   }
@@ -248,7 +249,7 @@ export async function runLiveIngestion(): Promise<IngestionReport> {
   const teams: Team[] = [];
   for (const competitionId of relevantCompetitionIds) {
     try {
-      const result = await providers.football.getTeams(competitionId);
+      const result = await footballProvider.getTeams(competitionId);
       if (result.source !== fixtureResult.source) {
         warnings.push(`Skipped team mapping for ${competitionId}: it came from a different provider than the fixtures.`);
         continue;

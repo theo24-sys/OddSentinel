@@ -207,6 +207,12 @@ export function getProviders(): ProviderSelection {
   return cache().selection;
 }
 
+export function getFootballProviderById(providerId: string): FootballProvider {
+  const entry = cache().footballEntries.find((candidate) => candidate.meta.id === providerId);
+  if (!entry) throw new Error(`Football provider "${providerId}" is not configured.`);
+  return entry.client;
+}
+
 export interface ProviderStatusReport {
   isLive: boolean;
   notice: string;

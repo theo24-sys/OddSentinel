@@ -9,6 +9,7 @@
 import { ProviderChainExhausted, ProviderFailure, classifyStatus } from "../src/lib/providers/errors";
 import { runProviderChain } from "../src/lib/providers/chain";
 import { getProviderStatus } from "../src/lib/providers";
+import { createSportmonksProvider } from "../src/lib/providers/sportmonks";
 import {
   isAvailable,
   recordAttempt,
@@ -304,6 +305,40 @@ async function main(): Promise<void> {
   });
   check("chain succeeds on the second key of the same provider", rotated.data === "from-rotation" && rotationCalls === 2);
   check("key rotation is logged in the attempt log", /rotated to key 2\/3/.test(rotated.attempts?.[0]?.detail ?? ""));
+
+  // ---- Sportmonks uses supported date-range paths and caps each request at 100 days ----
+  const originalFetch = globalThis.fetch;
+  const requestUrls: string[] = [];
+  resetProvider("sportmonks");
+  globalThis.fetch = async (input) => {
+    requestUrls.push(String(input));
+    return new Response(JSON.stringify({ data: [], meta: { pagination: { has_more: false } } }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const sportmonks = createSportmonksProvider(["test-token"]);
+    await sportmonks.getFixtures(new Date("2026-01-01T00:00:00Z"), new Date("2026-01-15T00:00:00Z"));
+    check(
+      "Sportmonks fixtures use the between endpoint",
+      requestUrls[0]?.includes("/fixtures/between/2026-01-01/2026-01-15") === true &&
+        !requestUrls[0]?.includes("filters="),
+    );
+
+    requestUrls.length = 0;
+    const history = await sportmonks.getResults(new Date("2025-01-01T00:00:00Z"), new Date("2026-01-01T00:00:00Z"));
+    const ranges = requestUrls.map((url) => {
+      const match = url.match(/\/fixtures\/between\/(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})/);
+      return match ? [Date.parse(`${match[1]}T00:00:00Z`), Date.parse(`${match[2]}T00:00:00Z`)] : null;
+    });
+    check("365-day history is split into requests of at most 100 days", ranges.length === 4 && ranges.every(
+      (range) => range !== null && (range[1] - range[0]) / 86_400_000 < 100,
+    ));
+    check("history request count reflects provider calls", history.requestsUsed === requestUrls.length);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 
   console.log(`\n${passed}/${passed + failed} provider checks passed`);
   if (failed > 0) process.exit(1);

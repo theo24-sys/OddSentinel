@@ -29,9 +29,13 @@ import type { FixtureReference, FootballProvider, OddsProvider, ProviderResult }
 const BASE_URL = process.env.SPORTMONKS_BASE_URL ?? "https://api.sportmonks.com/v3/football";
 const PROVIDER_ID = "sportmonks";
 const ODDS_PROVIDER_ID = "sportmonks-odds";
+const MAX_DATE_RANGE_DAYS = 100;
+const DAY_MS = 86_400_000;
+const FIXTURE_INCLUDE = "participants;league;state;scores";
 
 interface SmEnvelope<T> {
   data?: T;
+  meta?: { pagination?: { has_more?: boolean } };
 }
 
 interface SmLeague {
@@ -153,7 +157,7 @@ interface SmOddsRow {
 export function createSportmonksProvider(apiTokens: readonly string[]): FootballProvider {
   const meta = PROVIDER_CATALOG.sportmonks;
 
-  async function get<T>(operation: string, path: string): Promise<T> {
+  async function getEnvelope<T>(operation: string, path: string): Promise<SmEnvelope<T>> {
     const separator = path.includes("?") ? "&" : "?";
     const response = await providerFetch({
       providerId: PROVIDER_ID,
@@ -169,7 +173,62 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
         detail: "response did not contain a data field",
       });
     }
-    return envelope.data;
+    return envelope;
+  }
+
+  async function get<T>(operation: string, path: string): Promise<T> {
+    return (await getEnvelope<T>(operation, path)).data as T;
+  }
+
+  async function getAll<T>(operation: string, path: string): Promise<{ data: T[]; requestsUsed: number }> {
+    const data: T[] = [];
+    let page = 1;
+    let hasMore = true;
+    while (hasMore) {
+      const separator = path.includes("?") ? "&" : "?";
+      const envelope = await getEnvelope<T[]>(operation, `${path}${separator}page=${page}`);
+      if (!Array.isArray(envelope.data)) {
+        throw new ProviderFailure({
+          providerId: PROVIDER_ID,
+          operation,
+          kind: "invalid_response",
+          detail: "response data was not an array",
+        });
+      }
+      data.push(...envelope.data);
+      hasMore = envelope.meta?.pagination?.has_more === true;
+      page += 1;
+    }
+    return { data, requestsUsed: page - 1 };
+  }
+
+  function dateRanges(from: Date, to: Date): [string, string][] {
+    const start = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate());
+    const end = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate());
+    const ranges: [string, string][] = [];
+    for (let cursor = start; cursor <= end;) {
+      const rangeEnd = Math.min(cursor + (MAX_DATE_RANGE_DAYS - 1) * DAY_MS, end);
+      ranges.push([new Date(cursor).toISOString().slice(0, 10), new Date(rangeEnd).toISOString().slice(0, 10)]);
+      cursor = rangeEnd + DAY_MS;
+    }
+    return ranges;
+  }
+
+  async function getFixturesInRange(operation: string, from: Date, to: Date): Promise<{
+    data: SmFixture[];
+    requestsUsed: number;
+  }> {
+    const data: SmFixture[] = [];
+    let requestsUsed = 0;
+    for (const [fromDate, toDate] of dateRanges(from, to)) {
+      const result = await getAll<SmFixture>(
+        operation,
+        `/fixtures/between/${fromDate}/${toDate}?include=${FIXTURE_INCLUDE}`,
+      );
+      data.push(...result.data);
+      requestsUsed += result.requestsUsed;
+    }
+    return { data, requestsUsed };
   }
 
   return {
@@ -218,17 +277,12 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
     },
 
     async getFixtures(from: Date, to: Date): Promise<ProviderResult<Fixture[]>> {
-      const fromDate = from.toISOString().slice(0, 10);
-      const toDate = to.toISOString().slice(0, 10);
-      const fixtures = await get<SmFixture[]>(
-        "getFixtures",
-        `/fixtures?include=participants;league;state;scores&filters=fixtureDateBetween:${fromDate},${toDate}`,
-      );
+      const result = await getFixturesInRange("getFixtures", from, to);
       return {
-        data: fixtures.map(mapFixture),
+        data: result.data.map(mapFixture),
         source: PROVIDER_ID,
         fetchedAt: new Date().toISOString(),
-        requestsUsed: 1,
+        requestsUsed: result.requestsUsed,
       };
     },
 
@@ -267,17 +321,12 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
     },
 
     async getResults(from: Date, to: Date): Promise<ProviderResult<HistoricalMatch[]>> {
-      const fromDate = from.toISOString().slice(0, 10);
-      const toDate = to.toISOString().slice(0, 10);
-      const fixtures = await get<SmFixture[]>(
-        "getResults",
-        `/fixtures?include=participants;league;state;scores&filters=fixtureDateBetween:${fromDate},${toDate}`,
-      );
+      const result = await getFixturesInRange("getResults", from, to);
       return {
-        data: mapResults(fixtures),
+        data: mapResults(result.data),
         source: PROVIDER_ID,
         fetchedAt: new Date().toISOString(),
-        requestsUsed: 1,
+        requestsUsed: result.requestsUsed,
       };
     },
 
