@@ -1,13 +1,11 @@
 /**
- * DEMO DATASET — SIMULATED DATA.
+ * OFFLINE TEST FIXTURES — SIMULATED DATA.
  *
- * The workspace has no football or odds provider credentials, so this module generates a
- * deterministic simulated competition structure, results and prices. It is fixture
- * shaped exactly like a provider feed (see src/lib/providers/types.ts) so replacing it
- * with API-Football / Sportmonks and The Odds API is an adapter change, not a rewrite.
+ * This generator exists only for offline engine acceptance checks. Production pages and
+ * provider chains use the live Supabase snapshot and never load this data.
  *
  * Every value produced here is synthetic. Nothing in it is a real result or a real price,
- * and the UI labels it as such.
+ * and must not be presented as live.
  */
 
 import type {
@@ -22,7 +20,7 @@ import { buildScoreMatrix } from "@/lib/engine/poisson";
 import { buildQuotes } from "@/lib/engine/predict";
 import { createRng } from "./rng";
 
-export interface DemoDataset {
+export interface FootballDataset {
   generatedAt: string;
   competitions: Competition[];
   seasons: Season[];
@@ -428,9 +426,9 @@ function buildLeague(spec: LeagueSpec, now: Date, context: { teams: Team[]; team
   return { competition, season, context: leagueContext, history, fixtures, odds };
 }
 
-let cached: DemoDataset | null = null;
+let cached: FootballDataset | null = null;
 
-export function getDemoDataset(): DemoDataset {
+export function getOfflineTestDataset(): FootballDataset {
   if (cached) return cached;
 
   const now = new Date();

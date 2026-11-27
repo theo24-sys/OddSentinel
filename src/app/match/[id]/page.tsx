@@ -85,8 +85,32 @@ function MarketTable({ rows }: { rows: MarketPrediction[] }) {
 
 export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const view = getFixtureView(id);
+  const view = await getFixtureView(id);
   if (!view) notFound();
+
+  if (!view.prediction) {
+    return (
+      <div className="space-y-6">
+        <Link href="/fixtures" className="text-xs text-ink-600 hover:text-verify-700">
+          ← Fixtures
+        </Link>
+        <Card>
+          <CardBody className="space-y-3">
+            <p className="text-[11px] text-ink-500">
+              {view.competition.name} · {view.competition.country} · {formatKickoff(view.fixture.kickoffAt)}
+            </p>
+            <h1 className="text-xl font-semibold tracking-tight">
+              {view.homeTeam.name} <span className="font-normal text-ink-500">vs</span> {view.awayTeam.name}
+            </h1>
+            <div className="rounded-lg border border-caution-500/20 bg-caution-500/[0.05] px-4 py-3 text-xs leading-relaxed text-caution-700">
+              Model output is withheld until at least 60 real historical matches are available for this competition.
+              The live fixture is shown, but no probabilities or recommendations are inferred from insufficient data.
+            </div>
+          </CardBody>
+        </Card>
+      </div>
+    );
+  }
 
   const prediction = view.prediction;
   const primary = prediction.markets.filter(

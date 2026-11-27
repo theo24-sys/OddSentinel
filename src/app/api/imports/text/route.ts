@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getFixtureViews, getRecommendations } from "@/lib/data/store";
+import { getDataAvailability, getFixtureViews, getRecommendations } from "@/lib/data/store";
 import { parseFixtureText, resolveParsedLines } from "@/lib/imports/text";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,10 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const availability = await getDataAvailability();
+  if (!availability.available) {
+    return NextResponse.json({ error: availability.error }, { status: availability.status });
+  }
   let body: unknown;
   try {
     body = await request.json();
@@ -26,7 +30,8 @@ export async function POST(request: Request) {
   }
 
   const text = parseFixtureText(parsed.data.text);
-  const resolvable = getFixtureViews().map((view) => ({
+  const views = await getFixtureViews();
+  const resolvable = views.map((view) => ({
     fixtureId: view.fixture.id,
     homeTeam: view.homeTeam.name,
     awayTeam: view.awayTeam.name,
@@ -36,10 +41,10 @@ export async function POST(request: Request) {
   }));
 
   const resolved = resolveParsedLines(text.fixtures, resolvable);
-  const recommendations = getRecommendations();
+  const recommendations = await getRecommendations();
 
   const matches = resolved.map((row) => {
-    const view = row.match ? getFixtureViews().find((candidate) => candidate.fixture.id === row.match?.fixtureId) : null;
+    const view = row.match ? views.find((candidate) => candidate.fixture.id === row.match?.fixtureId) : null;
     const rows = row.match
       ? recommendations.filter((recommendation) => recommendation.fixtureId === row.match?.fixtureId).slice(0, 4)
       : [];
@@ -54,7 +59,7 @@ export async function POST(request: Request) {
       notes: row.notes,
       match: row.match,
       candidates: row.candidates,
-      model: view
+      model: view?.prediction
         ? {
             expected_goals: view.prediction.expectedGoals,
             probability_1x2: view.prediction.outcomes,

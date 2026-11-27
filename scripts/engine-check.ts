@@ -32,7 +32,7 @@ import { fitLeagueModel } from "../src/lib/engine/model";
 import { expectedGoals } from "../src/lib/engine/strength";
 import { runBacktest } from "../src/lib/engine/backtest";
 import { buildQuotes } from "../src/lib/engine/predict";
-import { getDemoDataset } from "../src/lib/data/dataset";
+import { getOfflineTestDataset } from "../src/lib/data/dataset";
 import { parseFixtureText, resolveParsedLines } from "../src/lib/imports/text";
 
 let passed = 0;
@@ -208,7 +208,7 @@ const noisyEdge = classifySelection({
 check("an edge inside the model's uncertainty is not value", noisyEdge.status === "NEUTRAL", noisyEdge.status);
 
 console.log("\nDataset and fitting");
-const dataset = getDemoDataset();
+const dataset = getOfflineTestDataset();
 check("dataset has fixtures, history and prices", dataset.fixtures.length > 0 && dataset.history.length > 0 && dataset.odds.length > 0);
 check("every fixture has distinct home and away teams", dataset.fixtures.every((f) => f.homeTeamId !== f.awayTeamId));
 check("history contains no future matches", dataset.history.every((m) => new Date(m.kickoffAt).getTime() < new Date(dataset.generatedAt).getTime()));

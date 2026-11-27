@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActionableRecommendations, getRecommendations } from "@/lib/data/store";
+import { getActionableRecommendations, getDataAvailability, getRecommendations } from "@/lib/data/store";
 import { buildCoupon } from "@/lib/engine/coupon";
 import { generateBettingInstructions } from "@/lib/groq/analysis";
 
@@ -21,6 +21,10 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const availability = await getDataAvailability();
+  if (!availability.available) {
+    return NextResponse.json({ error: availability.error }, { status: availability.status });
+  }
   let body: unknown;
   try {
     body = await request.json();
@@ -36,9 +40,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const rows = getRecommendations();
+  const rows = await getRecommendations();
   const actionable = new Set(
-    getActionableRecommendations().map(
+    (await getActionableRecommendations()).map(
       (row) => `${row.fixtureId}|${row.market}|${row.selection}|${row.line ?? "na"}`,
     ),
   );

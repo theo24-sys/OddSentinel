@@ -13,20 +13,24 @@ layer never computes a probability. This is what makes the output testable and a
 ## Data flow (current build)
 
 ```
-getDemoDataset()                  simulated fixtures, results, odds
+Vercel Cron /api/cron/ingest       daily, protected by CRON_SECRET
        |
-getProviders()                    provider adapters (demo today)
+getProviders()                    live football and odds chains; no demo fallback
        |
-getFixtureViews()                 store: fit LeagueModel per competition, predict each fixture
+merge prior + current feed         keep bounded real history and recent odds
        |
-+-- dashboard / fixtures / match pages read the same view objects
-+-- /api/* handlers serialise the same objects
-+-- getRecommendations() flattens market rows and ranks by expected value
-+-- getBacktestReports() runs walk-forward evaluation on demand (memoised)
+Supabase live_dataset_snapshots    one server-only current snapshot
+       |
+getFixtureViews()                  store: fit only with >=60 real matches
+       |
++-- dashboard / fixtures / match pages read the same live views
++-- /api/* handlers serialise the same live data
++-- getRecommendations() excludes fixtures without a qualified model
++-- getBacktestReports() evaluates only stored real results
 ```
 
-Everything is memoised per process in `src/lib/data/store.ts` via a `globalThis` cache, so a page render
-does not refit the league model per request.
+The store caches a snapshot for 30 seconds per process and memoises model fits/backtests. Before the
+first successful ingestion it returns an explicit unavailable state; it never loads test fixtures.
 
 ## Folder map
 
@@ -41,7 +45,7 @@ src/
     engine/                poisson, strength/elo/form, markets, value, config, model, predict,
                            calibration, backtest, coupon
     providers/             FootballProvider / OddsProvider interfaces + demo adapters
-    data/                  simulated dataset, seeded RNG, repository cache
+    data/                  live Supabase snapshot, ingestion, repository cache; offline test dataset
     imports/               deterministic text parsing and fixture resolution
     groq/                  client, prompts, schemas, analysis and verification
     format.ts              display formatting
@@ -71,36 +75,33 @@ API-Football or Sportmonks means writing one adapter and swapping it in `getProv
 
 ## Persistence
 
-The SQL in `supabase/migrations` is the intended production store. The repository layer currently reads
-the in-memory demo dataset. The mapping is direct:
+The broader normalized schema in `supabase/migrations/0001_core_schema.sql` remains the intended
+long-term production store. The current live sync writes a bounded app snapshot to
+`live_dataset_snapshots` (migration `0003_live_dataset_snapshots.sql`) so the app can use real data
+without requiring a full relational ingestion rewrite. It does not yet populate the normalized
+football, odds, or prediction tables.
 
-| Store concept | Table |
+| Current snapshot concept | Stored JSON fields |
 | --- | --- |
-| competitions, seasons, teams, fixtures | same names |
-| historical results | `fixture_result_revisions` (latest revision per fixture) |
-| odds snapshots | `odds_snapshots` (immutable, one row per capture) |
-| prediction output | `prediction_runs` + `predictions`, one row per market selection |
-| settlement | `prediction_settlements` (win/loss/void/push/half-win/half-loss) |
-| AI reports | `analysis_reports` (payload plus rejected selections) |
-| jobs | `analysis_jobs` + `job_runs` with idempotency keys |
-
-Predictions are immutable: a re-run creates a new `prediction_runs` row with a new idempotency key, so
-yesterday's recommendation cannot be rewritten after the result is known.
+| competitions, seasons, teams, fixtures | `payload.competitions`, `.seasons`, `.teams`, `.fixtures` |
+| historical results | `payload.history` |
+| odds snapshots | `payload.odds` |
+| provider sync status | `provider_status` |
 
 ## Background processing
 
-Designed, not yet wired:
+Current scheduled ingestion:
 
 ```
-Vercel Cron (UTC, secret header)
-  -> insert analysis_jobs rows (idempotency key)
-  -> Supabase Queue / pgmq
-  -> worker claims job (locked_by, locked_at), processes, records job_runs
-  -> fixture sync | odds refresh | prediction generation | settlement
+Vercel Cron (daily 06:00 UTC, Authorization: Bearer CRON_SECRET)
+  -> fetch fixtures and historical results through the live provider chain
+  -> refresh odds for a bounded set of upcoming fixtures
+  -> merge/dedupe with the existing snapshot
+  -> upsert one server-only Supabase row
 ```
 
-Vercel function duration limits mean one request must not analyse a whole season. Each job handles a
-bounded batch and re-queues itself if work remains.
+Provider calls are bounded to protect quotas. The normalized DB job queue, distributed quota ledger,
+incremental per-competition backfill, and settlement worker remain future work.
 
 ## Security
 
@@ -112,8 +113,8 @@ bounded batch and re-queues itself if work remains.
 
 ## Next milestones
 
-1. Implement a live football adapter and verify coverage against a sample of global competitions.
-2. Persist to Supabase and move the repository layer onto SQL.
+1. Move the bounded snapshot ingestion to the normalized competition/fixture/odds tables.
+2. Add incremental per-competition historical backfill and verify provider pagination/coverage.
 3. Supabase Auth UI and per-user uploads.
 4. SportyBet PDF extraction (`pdf-parse` + OCR fallback) with user confirmation before trust.
 5. Cron endpoints plus the queue worker.

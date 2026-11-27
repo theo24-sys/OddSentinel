@@ -1,9 +1,8 @@
 /**
  * Repository layer.
  *
- * Pages and API routes read from here rather than calling the engine directly, so swapping
- * the demo dataset for Supabase queries happens in one place. Everything is memoised per
- * process: fitting a league model and running a walk-forward backtest is not cheap.
+ * Pages and API routes read from the Supabase live snapshot through this repository. Computed
+ * views and model fits are memoised briefly per process to avoid repeating expensive work.
  */
 
 import type {
@@ -25,14 +24,15 @@ import type { MarketPrediction, MatchPrediction } from "@/lib/engine/predict";
 import { predictFixture } from "@/lib/engine/predict";
 import { isActionable } from "@/lib/engine/value";
 import { getProviders } from "@/lib/providers";
-import { getDemoDataset, type DemoDataset } from "./dataset";
+import { readLiveDataset } from "./ingest";
+import type { FootballDataset } from "./dataset";
 
 export interface FixtureView {
   fixture: Fixture;
   competition: Competition;
   homeTeam: Team;
   awayTeam: Team;
-  prediction: MatchPrediction;
+  prediction: MatchPrediction | null;
 }
 
 export interface RecommendationView {
@@ -79,37 +79,92 @@ export interface AggregatePerformance {
 }
 
 interface StoreCache {
-  dataset: DemoDataset;
+  dataset: FootballDataset;
   config: EngineConfig;
   models: Map<string, LeagueModel>;
   views: FixtureView[] | null;
   backtests: Map<string, BacktestReport>;
+  loadedAt: number;
+  updatedAt: string | null;
+  ingestionReport: { warnings: string[] } | null;
+  dataError: string | null;
 }
 
-const globalForStore = globalThis as unknown as { __oddsintelStore?: StoreCache };
+const STORE_TTL_MS = 30_000;
+const globalForStore = globalThis as unknown as {
+  __oddsintelStore?: StoreCache;
+  __oddsintelStorePending?: Promise<StoreCache>;
+};
 
-function cache(): StoreCache {
-  if (!globalForStore.__oddsintelStore) {
-    globalForStore.__oddsintelStore = {
-      dataset: getDemoDataset(),
-      config: engineConfig(),
-      models: new Map(),
-      views: null,
-      backtests: new Map(),
-    };
-  }
-  return globalForStore.__oddsintelStore;
+function emptyDataset(): FootballDataset {
+  return {
+    generatedAt: new Date().toISOString(),
+    competitions: [],
+    seasons: [],
+    teams: [],
+    fixtures: [],
+    history: [],
+    odds: [],
+    oddsByFixture: new Map(),
+    bookmakers: [],
+  };
+}
+
+async function cache(): Promise<StoreCache> {
+  const cached = globalForStore.__oddsintelStore;
+  if (cached && Date.now() - cached.loadedAt < STORE_TTL_MS) return cached;
+  if (globalForStore.__oddsintelStorePending) return globalForStore.__oddsintelStorePending;
+
+  globalForStore.__oddsintelStorePending = (async () => {
+    try {
+      const snapshot = await readLiveDataset();
+      const next: StoreCache = {
+        dataset: snapshot.dataset,
+        config: engineConfig(),
+        models: new Map(),
+        views: null,
+        backtests: new Map(),
+        loadedAt: Date.now(),
+        updatedAt: snapshot.updatedAt,
+        ingestionReport: snapshot.report,
+        dataError: null,
+      };
+      globalForStore.__oddsintelStore = next;
+      return next;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to load stored live data.";
+      console.error("Live dataset load failed:", message);
+      const next: StoreCache = {
+        dataset: emptyDataset(),
+        config: engineConfig(),
+        models: new Map(),
+        views: null,
+        backtests: new Map(),
+        loadedAt: Date.now(),
+        updatedAt: null,
+        ingestionReport: null,
+        dataError: message,
+      };
+      globalForStore.__oddsintelStore = next;
+      return next;
+    } finally {
+      globalForStore.__oddsintelStorePending = undefined;
+    }
+  })();
+
+  return globalForStore.__oddsintelStorePending;
 }
 
 export function getConfig(): EngineConfig {
-  return cache().config;
+  return engineConfig();
 }
 
-export function getDatasetMeta() {
-  const dataset = cache().dataset;
+export async function getDatasetMeta() {
+  const store = await cache();
+  const dataset = store.dataset;
   const providers = getProviders();
   return {
-    generatedAt: dataset.generatedAt,
+    generatedAt: store.updatedAt ?? dataset.generatedAt,
     competitions: dataset.competitions.length,
     teams: dataset.teams.length,
     fixtures: dataset.fixtures.length,
@@ -118,11 +173,24 @@ export function getDatasetMeta() {
     bookmakers: dataset.bookmakers,
     providerNotice: providers.notice,
     isLive: providers.isLive,
+    dataError: store.dataError,
+    lastIngestionWarnings: store.ingestionReport?.warnings ?? [],
+    hasSnapshot: store.updatedAt !== null,
   };
 }
 
-export function getCompetitionModel(competitionId: string): LeagueModel {
-  const store = cache();
+export async function getDataAvailability(): Promise<
+  { available: true } | { available: false; status: 503; error: string }
+> {
+  const meta = await getDatasetMeta();
+  if (meta.dataError) return { available: false, status: 503, error: meta.dataError };
+  if (!meta.hasSnapshot) {
+    return { available: false, status: 503, error: "No live dataset snapshot has been ingested yet." };
+  }
+  return { available: true };
+}
+
+function competitionModel(store: StoreCache, competitionId: string): LeagueModel {
   const existing = store.models.get(competitionId);
   if (existing) return existing;
 
@@ -136,8 +204,11 @@ export function getCompetitionModel(competitionId: string): LeagueModel {
   return model;
 }
 
-function buildViews(): FixtureView[] {
-  const store = cache();
+export async function getCompetitionModel(competitionId: string): Promise<LeagueModel> {
+  return competitionModel(await cache(), competitionId);
+}
+
+function buildViews(store: StoreCache): FixtureView[] {
   const dataset = store.dataset;
   const now = new Date(dataset.generatedAt);
   const competitionById = new Map(dataset.competitions.map((competition) => [competition.id, competition]));
@@ -150,17 +221,21 @@ function buildViews(): FixtureView[] {
     const awayTeam = teamById.get(fixture.awayTeamId);
     if (!competition || !homeTeam || !awayTeam) continue;
 
-    const prediction = predictFixture({
-      fixture,
-      competition,
-      model: getCompetitionModel(fixture.competitionId),
-      history: dataset.history,
-      odds: dataset.oddsByFixture.get(fixture.id) ?? [],
-      now,
-      config: store.config,
-      homeTeamName: homeTeam.name,
-      awayTeamName: awayTeam.name,
-    });
+    const model = competitionModel(store, fixture.competitionId);
+    const prediction =
+      model.matchesUsed >= 60
+        ? predictFixture({
+            fixture,
+            competition,
+            model,
+            history: dataset.history,
+            odds: dataset.oddsByFixture.get(fixture.id) ?? [],
+            now,
+            config: store.config,
+            homeTeamName: homeTeam.name,
+            awayTeamName: awayTeam.name,
+          })
+        : null;
 
     views.push({ fixture, competition, homeTeam, awayTeam, prediction });
   }
@@ -169,18 +244,19 @@ function buildViews(): FixtureView[] {
   return views;
 }
 
-export function getFixtureViews(): FixtureView[] {
-  const store = cache();
-  if (!store.views) store.views = buildViews();
+export async function getFixtureViews(): Promise<FixtureView[]> {
+  const store = await cache();
+  if (!store.views) store.views = buildViews(store);
   return store.views;
 }
 
-export function getFixtureView(fixtureId: string): FixtureView | undefined {
-  return getFixtureViews().find((view) => view.fixture.id === fixtureId);
+export async function getFixtureView(fixtureId: string): Promise<FixtureView | undefined> {
+  return (await getFixtureViews()).find((view) => view.fixture.id === fixtureId);
 }
 
-export function getCompetitionViews(): CompetitionView[] {
-  const dataset = cache().dataset;
+export async function getCompetitionViews(): Promise<CompetitionView[]> {
+  const store = await cache();
+  const dataset = store.dataset;
   return dataset.competitions.map((competition) => {
     const teams = new Set<string>();
     for (const match of dataset.history) {
@@ -193,30 +269,38 @@ export function getCompetitionViews(): CompetitionView[] {
       teamCount: teams.size,
       scheduledFixtures: dataset.fixtures.filter((fixture) => fixture.competitionId === competition.id).length,
       historicalMatches: dataset.history.filter((match) => match.competitionId === competition.id).length,
-      model: getCompetitionModel(competition.id),
+      model: competitionModel(store, competition.id),
     };
   });
 }
 
-export function getRecommendations(): RecommendationView[] {
-  const views = getFixtureViews();
+export async function getRecommendations(): Promise<RecommendationView[]> {
+  const views = await getFixtureViews();
   const rows: RecommendationView[] = [];
 
   for (const view of views) {
+    if (!view.prediction) continue;
+    const modelledView: FixtureView & { prediction: MatchPrediction } = {
+      ...view,
+      prediction: view.prediction,
+    };
     for (const market of view.prediction.markets) {
       if (market.status === "NEUTRAL" || market.status === "EXPIRED" || market.status === "SUSPENDED") continue;
-      rows.push(toRecommendation(view, market));
+      rows.push(toRecommendation(modelledView, market));
     }
   }
 
   return rows.sort((left, right) => (right.expectedValue ?? -1) - (left.expectedValue ?? -1));
 }
 
-export function getActionableRecommendations(): RecommendationView[] {
-  return getRecommendations().filter((row) => isActionable(row.status));
+export async function getActionableRecommendations(): Promise<RecommendationView[]> {
+  return (await getRecommendations()).filter((row) => isActionable(row.status));
 }
 
-function toRecommendation(view: FixtureView, market: MarketPrediction): RecommendationView {
+function toRecommendation(
+  view: FixtureView & { prediction: MatchPrediction },
+  market: MarketPrediction,
+): RecommendationView {
   return {
     fixtureId: view.fixture.id,
     homeTeam: view.homeTeam.name,
@@ -243,16 +327,15 @@ function toRecommendation(view: FixtureView, market: MarketPrediction): Recommen
   };
 }
 
-export function getOddsForFixture(fixtureId: string): OddsSnapshot[] {
-  return cache().dataset.oddsByFixture.get(fixtureId) ?? [];
+export async function getOddsForFixture(fixtureId: string): Promise<OddsSnapshot[]> {
+  return (await cache()).dataset.oddsByFixture.get(fixtureId) ?? [];
 }
 
-export function getHistoryForCompetition(competitionId: string): HistoricalMatch[] {
-  return cache().dataset.history.filter((match) => match.competitionId === competitionId);
+export async function getHistoryForCompetition(competitionId: string): Promise<HistoricalMatch[]> {
+  return (await cache()).dataset.history.filter((match) => match.competitionId === competitionId);
 }
 
-export function getBacktestReport(competitionId: string): BacktestReport {
-  const store = cache();
+function backtestReport(store: StoreCache, competitionId: string): BacktestReport {
   const existing = store.backtests.get(competitionId);
   if (existing) return existing;
 
@@ -267,8 +350,13 @@ export function getBacktestReport(competitionId: string): BacktestReport {
   return report;
 }
 
-export function getBacktestReports(): BacktestReport[] {
-  return cache().dataset.competitions.map((competition) => getBacktestReport(competition.id));
+export async function getBacktestReport(competitionId: string): Promise<BacktestReport> {
+  return backtestReport(await cache(), competitionId);
+}
+
+export async function getBacktestReports(): Promise<BacktestReport[]> {
+  const store = await cache();
+  return store.dataset.competitions.map((competition) => backtestReport(store, competition.id));
 }
 
 function combineMetrics(rows: BacktestMetrics[]): AggregatePerformance {
@@ -321,7 +409,7 @@ function combineCalibration(reports: BacktestReport[]): CalibrationBin[] {
   return bins;
 }
 
-export function getAggregatePerformance(): {
+export async function getAggregatePerformance(): Promise<{
   result: AggregatePerformance;
   overUnder25: AggregatePerformance;
   btts: AggregatePerformance;
@@ -331,8 +419,8 @@ export function getAggregatePerformance(): {
   };
   calibration: CalibrationBin[];
   reports: BacktestReport[];
-} {
-  const reports = getBacktestReports();
+}> {
+  const reports = await getBacktestReports();
   return {
     result: combineMetrics(reports.map((report) => report.result)),
     overUnder25: combineMetrics(reports.map((report) => report.overUnder25)),

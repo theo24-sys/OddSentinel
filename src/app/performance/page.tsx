@@ -5,8 +5,8 @@ import { formatShortDate, number, pct, signedPct } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-export default function PerformancePage() {
-  const performance = getAggregatePerformance();
+export default async function PerformancePage() {
+  const performance = await getAggregatePerformance();
   const { result, overUnder25, btts, modelComparison, calibration, reports } = performance;
 
   const calibrationError =
@@ -26,25 +26,25 @@ export default function PerformancePage() {
         <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-verify-600/80">Model accountability</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight md:text-3xl">Performance centre</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-500">
-          A chronological walk-forward backtest. Each evaluated fixture is predicted using only matches that kicked off
-          earlier, so no future data can leak into the fit.
+          A chronological walk-forward backtest using only stored live results. Each evaluated fixture is predicted
+          using earlier matches, so no future data can leak into the fit.
         </p>
       </header>
 
       <div className="rounded-lg border border-caution-500/20 bg-caution-500/[0.05] px-5 py-4 text-xs leading-relaxed text-caution-700/80">
-        <span className="font-semibold text-caution-700">Read this before trusting a number.</span> These metrics are
-        computed on the simulated demo dataset. They prove the measurement pipeline works end to end; they are not
-        evidence that the model is profitable on real football. Shadow the model on live data for several weeks before
-        relying on any of it.
+        <span className="font-semibold text-caution-700">Real-data validation only.</span>{" "}
+        {result.evaluated === 0
+          ? "No walk-forward evaluations are available yet. Metrics remain unavailable until enough real historical results have been ingested."
+          : "These metrics use real stored results, but are not evidence of future profitability. Keep the model in shadow mode and validate it on a sufficiently large live sample."}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label="1X2 accuracy" value={pct(result.accuracy, 1)} note={`${result.evaluated} evaluated fixtures`} />
-        <StatTile label="Brier score" value={number(result.brier, 3)} note="Lower is better · 0.667 is a naive baseline" />
-        <StatTile label="Log loss" value={number(result.logLoss, 3)} note="Penalises confident mistakes" accent="caution" />
+        <StatTile label="1X2 accuracy" value={result.evaluated > 0 ? pct(result.accuracy, 1) : "—"} note={`${result.evaluated} evaluated fixtures`} />
+        <StatTile label="Brier score" value={result.evaluated > 0 ? number(result.brier, 3) : "—"} note="Lower is better · 0.667 is a naive baseline" />
+        <StatTile label="Log loss" value={result.evaluated > 0 ? number(result.logLoss, 3) : "—"} note="Penalises confident mistakes" accent="caution" />
         <StatTile
           label="Flat-stake ROI"
-          value={signedPct(result.roi)}
+          value={result.bets > 0 ? signedPct(result.roi) : "—"}
           accent={result.roi >= 0 ? "positive" : "negative"}
           note={`${result.bets} value bets · ${result.wins} winners`}
         />
@@ -77,13 +77,13 @@ export default function PerformancePage() {
                     {row.metrics.evaluated}
                   </td>
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-900">
-                    {pct(row.metrics.accuracy, 1)}
+                    {row.metrics.evaluated > 0 ? pct(row.metrics.accuracy, 1) : "—"}
                   </td>
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-600">
-                    {number(row.metrics.brier, 3)}
+                    {row.metrics.evaluated > 0 ? number(row.metrics.brier, 3) : "—"}
                   </td>
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-600">
-                    {number(row.metrics.logLoss, 3)}
+                    {row.metrics.evaluated > 0 ? number(row.metrics.logLoss, 3) : "—"}
                   </td>
                 </tr>
               ))}
@@ -106,12 +106,17 @@ export default function PerformancePage() {
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-ink-500">
             <span>
               Mean absolute calibration error{" "}
-              <span className="font-mono text-ink-800">{pct(calibrationError)}</span>
+              <span className="font-mono text-ink-800">{result.evaluated > 0 ? pct(calibrationError) : "—"}</span>
             </span>
             <span>
               Draw share predicted{" "}
-              <span className="font-mono text-ink-800">{pct(reports[0]?.draws.predictedShare ?? 0)}</span> vs observed{" "}
-              <span className="font-mono text-ink-800">{pct(reports[0]?.draws.observedShare ?? 0)}</span>
+              <span className="font-mono text-ink-800">
+                {result.evaluated > 0 ? pct(reports[0]?.draws.predictedShare ?? 0) : "—"}
+              </span>{" "}
+              vs observed{" "}
+              <span className="font-mono text-ink-800">
+                {result.evaluated > 0 ? pct(reports[0]?.draws.observedShare ?? 0) : "—"}
+              </span>
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -163,13 +168,13 @@ export default function PerformancePage() {
                   <tr key={row.label} className="border-b border-ink-900/[0.08] last:border-0">
                     <td className="px-5 py-2.5 text-ink-800">{row.label}</td>
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-900">
-                      {pct(row.metrics.accuracy, 1)}
+                      {row.metrics.evaluated > 0 ? pct(row.metrics.accuracy, 1) : "—"}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-600">
-                      {number(row.metrics.brier, 3)}
+                      {row.metrics.evaluated > 0 ? number(row.metrics.brier, 3) : "—"}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-600">
-                      {number(row.metrics.logLoss, 3)}
+                      {row.metrics.evaluated > 0 ? number(row.metrics.logLoss, 3) : "—"}
                     </td>
                   </tr>
                 ))}
@@ -203,14 +208,14 @@ export default function PerformancePage() {
                       {report.result.evaluated}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-900">
-                      {pct(report.result.accuracy, 1)}
+                      {report.result.evaluated > 0 ? pct(report.result.accuracy, 1) : "—"}
                     </td>
                     <td
                       className={`px-3 py-2.5 text-right font-mono tabular-nums ${
                         report.result.roi >= 0 ? "text-verify-700" : "text-alert-600"
                       }`}
                     >
-                      {signedPct(report.result.roi)}
+                      {report.result.bets > 0 ? signedPct(report.result.roi) : "—"}
                     </td>
                   </tr>
                 ))}

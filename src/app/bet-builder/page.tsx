@@ -4,8 +4,8 @@ import { BetBuilder, type BetBuilderOption } from "@/components/bet-builder";
 
 export const dynamic = "force-dynamic";
 
-export default function BetBuilderPage() {
-  const recommendations = getActionableRecommendations();
+export default async function BetBuilderPage() {
+  const recommendations = await getActionableRecommendations();
 
   const options: BetBuilderOption[] = recommendations.slice(0, 80).map((row) => ({
     key: `${row.fixtureId}|${row.market}|${row.selection}|${row.line ?? "na"}`,

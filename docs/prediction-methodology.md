@@ -164,6 +164,7 @@ The performance centre runs a chronological walk-forward backtest:
   selections the engine classified as value, draw share predicted vs observed.
 - Breaking performance down by market and competition is mandatory; a pooled headline hides failures.
 
-Metrics in this build are computed on simulated data. They demonstrate the pipeline, not an edge.
-Tree-based models are deferred until real historical data and a point-in-time feature set are available;
-adding them now would increase runtime and dependencies without a meaningful way to validate them.
+Production metrics are calculated only from real stored results; they remain unavailable when no
+walk-forward sample exists. Offline engine checks may use generated fixtures, but those values are
+never loaded by the application. Tree-based models remain deferred until a sufficiently large,
+point-in-time real feature set is available.

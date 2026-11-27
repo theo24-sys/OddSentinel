@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
-import { getAggregatePerformance } from "@/lib/data/store";
+import { getAggregatePerformance, getDataAvailability } from "@/lib/data/store";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const performance = getAggregatePerformance();
+  const availability = await getDataAvailability();
+  if (!availability.available) {
+    return NextResponse.json({ error: availability.error }, { status: availability.status });
+  }
+  const performance = await getAggregatePerformance();
 
   return NextResponse.json({
     method: "chronological walk-forward backtest; each fixture is predicted using only earlier matches",
@@ -27,6 +31,6 @@ export async function GET() {
       draws: report.draws,
     })),
     caveat:
-      "All numbers come from the simulated demo dataset. They show that the measurement pipeline works; they are not evidence of real-world performance.",
+      "Metrics are calculated only from real stored results. An evaluation count of zero means there is not yet enough real historical data to report performance.",
   });
 }

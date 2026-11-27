@@ -2,9 +2,8 @@
  * Provider selection and failover assembly.
  *
  * Football and odds each get a chain of up to three independent APIs, ordered by priority. A
- * chain call never throws at the page: when every live provider is exhausted it falls back to
- * the simulated dataset and marks the result `degraded`, so the UI can say exactly which API
- * served the data and whether it was the first choice.
+ * Chain calls only return live provider results. When every live provider is exhausted, callers
+ * receive a typed error; the application never substitutes generated match data.
  */
 
 import type {
@@ -19,13 +18,18 @@ import type {
 import { createApiFootballOddsProvider, createApiFootballProvider } from "./api-football";
 import { PROVIDER_CATALOG, keyPool } from "./catalog";
 import { runProviderChain, type ChainEntry } from "./chain";
-import { demoFootballProvider, demoOddsProvider } from "./demo";
-import { ProviderChainExhausted } from "./errors";
+import { NoProviderConfigured } from "./errors";
 import { registerProvider, snapshotProviders, type ProviderSnapshot } from "./limits";
 import { createFootballDataProvider } from "./football-data";
 import { createSportmonksOddsProvider, createSportmonksProvider } from "./sportmonks";
 import { createTheOddsApiProvider } from "./the-odds-api";
-import type { FixtureReference, FootballProvider, OddsProvider, ProviderAttempt, ProviderResult } from "./types";
+import type {
+  FixtureReference,
+  FootballProvider,
+  OddsProvider,
+  ProviderAttempt,
+  ProviderResult,
+} from "./types";
 
 type FootballEntry = ChainEntry<FootballProvider>;
 type OddsEntry = ChainEntry<OddsProvider>;
@@ -92,82 +96,40 @@ function buildOddsEntries(): OddsEntry[] {
   return entries.sort(byPriority);
 }
 
-function demoAttempt(detail: string): ProviderAttempt {
-  return { providerId: "demo", providerName: "Simulated feed", outcome: "success", durationMs: 0, detail };
-}
-
-function exhaustedAttempts(caught: ProviderChainExhausted): ProviderAttempt[] {
-  return caught.failures.map((failure) => ({
-    providerId: failure.providerId,
-    providerName: failure.providerId,
-    outcome: "failed" as const,
-    durationMs: 0,
-    failureKind: failure.kind,
-    detail: failure.message,
-  }));
-}
-
 class ChainFootballProvider implements FootballProvider {
   readonly id = "football-chain";
   readonly displayName = "Football provider chain (automatic failover)";
 
-  constructor(
-    private readonly entries: FootballEntry[],
-    private readonly fallback: FootballProvider,
-  ) {}
+  constructor(private readonly entries: FootballEntry[]) {}
 
   private async run<T>(
     operation: string,
     call: (client: FootballProvider) => Promise<ProviderResult<T>>,
-    fallback: () => Promise<ProviderResult<T>>,
   ): Promise<ProviderResult<T>> {
-    if (this.entries.length === 0) {
-      const result = await fallback();
-      return {
-        ...result,
-        source: "demo",
-        degraded: true,
-        attempts: [demoAttempt("no live football credentials configured")],
-      };
-    }
-    try {
-      return await runProviderChain({ capability: "football", operation, entries: this.entries, task: call });
-    } catch (caught) {
-      if (!(caught instanceof ProviderChainExhausted)) throw caught;
-      const result = await fallback();
-      return {
-        ...result,
-        source: "demo",
-        degraded: true,
-        attempts: [...exhaustedAttempts(caught), demoAttempt("simulated feed after chain exhaustion")],
-      };
-    }
+    if (this.entries.length === 0) throw new NoProviderConfigured("football");
+    return runProviderChain({ capability: "football", operation, entries: this.entries, task: call });
   }
 
   getCompetitions(): Promise<ProviderResult<Competition[]>> {
-    return this.run("getCompetitions", (client) => client.getCompetitions(), () => this.fallback.getCompetitions());
+    return this.run("getCompetitions", (client) => client.getCompetitions());
   }
   getTeams(competitionId: string): Promise<ProviderResult<Team[]>> {
-    return this.run("getTeams", (client) => client.getTeams(competitionId), () => this.fallback.getTeams(competitionId));
+    return this.run("getTeams", (client) => client.getTeams(competitionId));
   }
   getFixtures(from: Date, to: Date): Promise<ProviderResult<Fixture[]>> {
-    return this.run("getFixtures", (client) => client.getFixtures(from, to), () => this.fallback.getFixtures(from, to));
+    return this.run("getFixtures", (client) => client.getFixtures(from, to));
   }
   getFixture(externalId: string): Promise<ProviderResult<Fixture | null>> {
-    return this.run("getFixture", (client) => client.getFixture(externalId), () => this.fallback.getFixture(externalId));
+    return this.run("getFixture", (client) => client.getFixture(externalId));
   }
   getTeamStatistics(teamId: string): Promise<ProviderResult<TeamStatisticsSnapshot | null>> {
-    return this.run(
-      "getTeamStatistics",
-      (client) => client.getTeamStatistics(teamId),
-      () => this.fallback.getTeamStatistics(teamId),
-    );
+    return this.run("getTeamStatistics", (client) => client.getTeamStatistics(teamId));
   }
   getResults(from: Date, to: Date): Promise<ProviderResult<HistoricalMatch[]>> {
-    return this.run("getResults", (client) => client.getResults(from, to), () => this.fallback.getResults(from, to));
+    return this.run("getResults", (client) => client.getResults(from, to));
   }
   getLineups(fixtureId: string): Promise<ProviderResult<unknown[]>> {
-    return this.run("getLineups", (client) => client.getLineups(fixtureId), () => this.fallback.getLineups(fixtureId));
+    return this.run("getLineups", (client) => client.getLineups(fixtureId));
   }
 }
 
@@ -175,48 +137,21 @@ class ChainOddsProvider implements OddsProvider {
   readonly id = "odds-chain";
   readonly displayName = "Odds provider chain (automatic failover)";
 
-  constructor(
-    private readonly entries: OddsEntry[],
-    private readonly fallback: OddsProvider,
-  ) {}
+  constructor(private readonly entries: OddsEntry[]) {}
 
   private async run(
     operation: string,
     call: (client: OddsProvider) => Promise<ProviderResult<OddsSnapshot[]>>,
-    fallback: () => Promise<ProviderResult<OddsSnapshot[]>>,
   ): Promise<ProviderResult<OddsSnapshot[]>> {
-    if (this.entries.length === 0) {
-      const result = await fallback();
-      return {
-        ...result,
-        source: "demo",
-        degraded: true,
-        attempts: [demoAttempt("no live odds credentials configured")],
-      };
-    }
-    try {
-      return await runProviderChain({ capability: "odds", operation, entries: this.entries, task: call });
-    } catch (caught) {
-      if (!(caught instanceof ProviderChainExhausted)) throw caught;
-      const result = await fallback();
-      return {
-        ...result,
-        source: "demo",
-        degraded: true,
-        attempts: [...exhaustedAttempts(caught), demoAttempt("simulated prices after chain exhaustion")],
-      };
-    }
+    if (this.entries.length === 0) throw new NoProviderConfigured("odds");
+    return runProviderChain({ capability: "odds", operation, entries: this.entries, task: call });
   }
 
   getOdds(ref: FixtureReference): Promise<ProviderResult<OddsSnapshot[]>> {
-    return this.run("getOdds", (client) => client.getOdds(ref), () => this.fallback.getOdds(ref));
+    return this.run("getOdds", (client) => client.getOdds(ref));
   }
   getMarketOdds(ref: FixtureReference, market: MarketKey): Promise<ProviderResult<OddsSnapshot[]>> {
-    return this.run(
-      "getMarketOdds",
-      (client) => client.getMarketOdds(ref, market),
-      () => this.fallback.getMarketOdds(ref, market),
-    );
+    return this.run("getMarketOdds", (client) => client.getMarketOdds(ref, market));
   }
 }
 
@@ -240,27 +175,23 @@ function build(): ProviderCache {
   const oddsEntries = buildOddsEntries();
   const hasLiveFootball = footballEntries.length > 0;
   const hasLiveOdds = oddsEntries.length > 0;
-  const isLive = hasLiveFootball || hasLiveOdds;
+  const isLive = hasLiveFootball && hasLiveOdds;
 
   const keySummary = [...footballEntries, ...oddsEntries]
     .filter((entry) => (entry.keyCount ?? 1) > 1)
     .map((entry) => `${entry.meta.name}: ${entry.keyCount} keys`)
     .join(", ");
 
-  const notice = !isLive
-    ? "No live football or odds credentials are configured, so every fixture, result and price below comes from the deterministic simulated dataset. Add API_FOOTBALL_KEY, SPORTMONKS_API_TOKEN, FOOTBALL_DATA_TOKEN and ODDS_API_KEY to enable the three-provider fallback chain."
-    : `Failover chain active: ${footballEntries.length}/3 football APIs and ${oddsEntries.length}/3 odds APIs configured. Requests use the first healthy provider and automatically move to the next on a rate limit, exhausted quota or outage${
-        keySummary.length > 0 ? `. Key pools: ${keySummary}` : ""
-      }${
-        hasLiveFootball && hasLiveOdds ? "" : "; capabilities without credentials still use the simulated dataset"
-      }.`;
+  const notice = `Live-only mode: ${footballEntries.length}/3 football APIs and ${oddsEntries.length}/3 odds APIs configured. Provider failures are reported; simulated data is never substituted${
+    keySummary.length > 0 ? `. Key pools: ${keySummary}` : ""
+  }.`;
 
   return {
     footballEntries,
     oddsEntries,
     selection: {
-      football: new ChainFootballProvider(footballEntries, demoFootballProvider),
-      odds: new ChainOddsProvider(oddsEntries, demoOddsProvider),
+      football: new ChainFootballProvider(footballEntries),
+      odds: new ChainOddsProvider(oddsEntries),
       isLive,
       notice,
     },
@@ -301,7 +232,7 @@ export function getProviderStatus(): ProviderStatusReport {
       odds: providers.filter((provider) => provider.capability === "odds").map((provider) => provider.id),
     },
     configured: { football: configuredFootball, odds: configuredOdds },
-    simulatedFallback: configuredFootball.length === 0 || configuredOdds.length === 0,
+    simulatedFallback: false,
   };
 }
 

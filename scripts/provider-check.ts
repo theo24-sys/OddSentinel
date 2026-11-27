@@ -8,6 +8,7 @@
 
 import { ProviderChainExhausted, ProviderFailure, classifyStatus } from "../src/lib/providers/errors";
 import { runProviderChain } from "../src/lib/providers/chain";
+import { getProviderStatus } from "../src/lib/providers";
 import {
   isAvailable,
   recordAttempt,
@@ -175,6 +176,23 @@ async function main(): Promise<void> {
     "exhausted error keeps both failures",
     exhausted instanceof ProviderChainExhausted && exhausted.failures.length === 2,
   );
+
+  let unconfigured: unknown = null;
+  try {
+    await runProviderChain({
+      capability: "football",
+      operation: "fixtures",
+      entries: [],
+      task,
+    });
+  } catch (caught) {
+    unconfigured = caught;
+  }
+  check(
+    "empty provider chain rejects without synthetic fallback",
+    unconfigured instanceof ProviderChainExhausted && unconfigured.failures.length === 0,
+  );
+  check("provider status never advertises a simulated fallback", getProviderStatus().simulatedFallback === false);
 
   // ---- per-minute budget is enforced without a network call ----
   const budgetId = "budget";

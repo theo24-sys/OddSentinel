@@ -12,9 +12,14 @@ export const metadata: Metadata = {
     "Global football intelligence: fixtures, statistics, odds, model probabilities and auditable value assessment.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const meta = getDatasetMeta();
-  const feedLabel = meta.isLive ? "Live keys configured" : "Simulated data";
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const meta = await getDatasetMeta();
+  const feedLabel = meta.dataError
+    ? "Data unavailable"
+    : meta.hasSnapshot
+      ? "Live data"
+      : "Awaiting first sync";
+  const feedHealthy = meta.hasSnapshot && !meta.dataError;
 
   return (
     <html lang="en">
@@ -32,10 +37,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </span>
               </Link>
               <div className="mt-5 flex items-center gap-2 rounded-lg border border-ink-100 bg-paper px-3 py-2.5">
-                <span className={`h-2 w-2 rounded-full ${meta.isLive ? "bg-verify-500" : "bg-caution-500"}`} />
+                <span className={`h-2 w-2 rounded-full ${feedHealthy ? "bg-verify-500" : "bg-caution-500"}`} />
                 <div>
                   <p className="text-[11px] font-semibold text-ink-800">{feedLabel}</p>
-                  <p className="text-[10px] text-ink-500">{meta.isLive ? "Response health in Data health" : "Research mode"}</p>
+                  <p className="text-[10px] text-ink-500">Provider health in Data health</p>
                 </div>
               </div>
             </div>
@@ -71,12 +76,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <div className="flex items-center gap-3">
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${
-                      meta.isLive
+                      feedHealthy
                         ? "border-verify-600/20 bg-verify-600/[0.06] text-verify-700"
                         : "border-caution-500/25 bg-caution-500/[0.08] text-caution-700"
                     }`}
                   >
-                    <span className={`h-1.5 w-1.5 rounded-full ${meta.isLive ? "bg-verify-600" : "bg-caution-500"}`} />
+                    <span className={`h-1.5 w-1.5 rounded-full ${feedHealthy ? "bg-verify-600" : "bg-caution-500"}`} />
                     {feedLabel}
                   </span>
                   <span className="hidden text-[10px] text-ink-400 sm:inline">
@@ -94,13 +99,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-caution-500" />
                 <div>
                   <p className="text-[11px] font-semibold text-caution-700">
-                    {meta.isLive ? "Provider status" : "Demo data"}
+                    {feedHealthy ? "Live data status" : "Live data unavailable"}
                   </p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-ink-600">
-                    {meta.providerNotice}{" "}
-                    {meta.isLive
-                      ? "Configured providers may return live data; verify coverage and freshness before relying on any result."
-                      : "Fixtures, results and prices in this workspace are simulated and are for testing the analysis pipeline only."}
+                    {meta.dataError ??
+                      (meta.hasSnapshot
+                        ? `${meta.providerNotice} Last provider sync: ${new Date(meta.generatedAt).toISOString().slice(0, 16).replace("T", " ")} UTC.`
+                        : `${meta.providerNotice} No live snapshot has been ingested yet. Configure Vercel Cron and run the protected ingestion endpoint.`)}
+                    {meta.lastIngestionWarnings.length > 0 ? ` ${meta.lastIngestionWarnings[0]}` : ""}
                   </p>
                 </div>
               </div>

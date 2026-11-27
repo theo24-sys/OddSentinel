@@ -8,8 +8,8 @@
  *   2. call the first healthy provider;
  *   3. on a rate limit, quota, auth, timeout, outage or malformed response, record it and try the
  *      next provider instead of returning an error to the page;
- *   4. only when every provider is exhausted does the caller see a failure (and the app can fall
- *      back to the simulated dataset, clearly labelled).
+ *   4. only when every provider is exhausted does the caller see a failure. No synthetic data is
+ *      substituted for an unavailable live feed.
  *
  * Each result carries the attempt log, so a page can always say which API actually served it.
  */

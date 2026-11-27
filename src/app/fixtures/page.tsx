@@ -11,8 +11,7 @@ export default async function FixturesPage({
   searchParams: Promise<{ competition?: string }>;
 }) {
   const { competition: competitionFilter } = await searchParams;
-  const competitions = getCompetitionViews();
-  const views = getFixtureViews();
+  const [competitions, views] = await Promise.all([getCompetitionViews(), getFixtureViews()]);
   const filtered = competitionFilter
     ? views.filter((view) => view.competition.id === competitionFilter)
     : views;
@@ -78,9 +77,10 @@ export default async function FixturesPage({
               </thead>
               <tbody>
                 {filtered.map((view) => {
-                  const actionable = view.prediction.markets.filter(
-                    (market) => market.status === "STRONG_VALUE" || market.status === "POTENTIAL_VALUE",
-                  ).length;
+                  const actionable =
+                    view.prediction?.markets.filter(
+                      (market) => market.status === "STRONG_VALUE" || market.status === "POTENTIAL_VALUE",
+                    ).length ?? 0;
                   return (
                     <tr key={view.fixture.id} className="border-b border-ink-900/[0.08] last:border-0 hover:bg-ink-900/[0.02]">
                       <td className="px-5 py-3 font-mono text-[11px] text-ink-600">{formatKickoff(view.fixture.kickoffAt)}</td>
@@ -97,27 +97,34 @@ export default async function FixturesPage({
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-2">
                           <div className="flex h-1.5 w-24 overflow-hidden rounded-full bg-ink-100">
-                            <div
-                              className="bg-verify-600/70"
-                              style={{ width: `${view.prediction.outcomes.home * 100}%` }}
-                            />
-                            <div
-                              className="bg-ink-400/60"
-                              style={{ width: `${view.prediction.outcomes.draw * 100}%` }}
-                            />
-                            <div className="bg-accent-600/70" style={{ width: `${view.prediction.outcomes.away * 100}%` }} />
+                            {view.prediction ? (
+                              <>
+                                <div
+                                  className="bg-verify-600/70"
+                                  style={{ width: `${view.prediction.outcomes.home * 100}%` }}
+                                />
+                                <div
+                                  className="bg-ink-400/60"
+                                  style={{ width: `${view.prediction.outcomes.draw * 100}%` }}
+                                />
+                                <div className="bg-accent-600/70" style={{ width: `${view.prediction.outcomes.away * 100}%` }} />
+                              </>
+                            ) : null}
                           </div>
                           <span className="font-mono text-[10px] tabular-nums text-ink-500">
-                            {pct(view.prediction.outcomes.home, 0)} / {pct(view.prediction.outcomes.draw, 0)} /{" "}
-                            {pct(view.prediction.outcomes.away, 0)}
+                            {view.prediction
+                              ? `${pct(view.prediction.outcomes.home, 0)} / ${pct(view.prediction.outcomes.draw, 0)} / ${pct(view.prediction.outcomes.away, 0)}`
+                              : "Insufficient history"}
                           </span>
                         </div>
                       </td>
                       <td className="px-3 py-3 text-right font-mono text-[11px] tabular-nums text-ink-600">
-                        {number(view.prediction.expectedGoals.home, 2)} – {number(view.prediction.expectedGoals.away, 2)}
+                        {view.prediction
+                          ? `${number(view.prediction.expectedGoals.home, 2)} – ${number(view.prediction.expectedGoals.away, 2)}`
+                          : "—"}
                       </td>
                       <td className="px-3 py-3 text-right font-mono text-[11px] tabular-nums text-ink-600">
-                        {pct(view.prediction.dataQuality, 0)}
+                        {view.prediction ? pct(view.prediction.dataQuality, 0) : "—"}
                       </td>
                       <td className="px-3 py-3 text-right">
                         {actionable > 0 ? (
@@ -164,7 +171,9 @@ export default async function FixturesPage({
                 </div>
                 <div className="flex justify-between">
                   <dt>Fitted rho</dt>
-                  <dd className="font-mono text-ink-700">{view.model.rho.toFixed(3)}</dd>
+                  <dd className="font-mono text-ink-700">
+                    {view.model.matchesUsed >= 60 ? view.model.rho.toFixed(3) : "Insufficient history"}
+                  </dd>
                 </div>
                 <div className="flex justify-between">
                   <dt>Bookmakers</dt>

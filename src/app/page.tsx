@@ -21,24 +21,24 @@ import { formatKickoff, number, odds, pct, signedPct } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-export default function DashboardPage() {
-  const views = getFixtureViews();
-  const actionable = getActionableRecommendations();
+export default async function DashboardPage() {
+  const [views, actionable, competitions, performance, meta] = await Promise.all([
+    getFixtureViews(),
+    getActionableRecommendations(),
+    getCompetitionViews(),
+    getAggregatePerformance(),
+    getDatasetMeta(),
+  ]);
   const strong = actionable.filter((row) => row.status === "STRONG_VALUE");
-  const competitions = getCompetitionViews();
-  const performance = getAggregatePerformance();
-  const meta = getDatasetMeta();
 
-  const marketsAnalysed = views.reduce((total, view) => total + view.prediction.markets.length, 0);
+  const marketsAnalysed = views.reduce((total, view) => total + (view.prediction?.markets.length ?? 0), 0);
   const pricedMarkets = views.reduce(
-    (total, view) => total + view.prediction.markets.filter((market) => market.observedOdds !== null).length,
+    (total, view) => total + (view.prediction?.markets.filter((market) => market.observedOdds !== null).length ?? 0),
     0,
   );
   const top = actionable.slice(0, 6);
   const gatedCompetitions = competitions.filter((view) => view.competition.coverage.level !== "A");
-  const nextFixture = views
-    .slice()
-    .sort((left, right) => new Date(left.fixture.kickoffAt).getTime() - new Date(right.fixture.kickoffAt).getTime())[0];
+  const nextFixture = views[0];
 
   return (
     <div className="space-y-5">
@@ -69,7 +69,7 @@ export default function DashboardPage() {
       <ShadowModeNotice
         roi={performance.result.roi}
         brier={performance.result.brier}
-        evaluated={performance.result.bets}
+        evaluatedFixtures={performance.result.evaluated}
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -91,8 +91,12 @@ export default function DashboardPage() {
         />
         <StatTile
           label="Walk-forward accuracy"
-          value={pct(performance.result.accuracy, 1)}
-          note={`Brier ${number(performance.result.brier, 3)} · ${performance.result.evaluated} evaluated`}
+          value={performance.result.evaluated > 0 ? pct(performance.result.accuracy, 1) : "—"}
+          note={
+            performance.result.evaluated > 0
+              ? `Brier ${number(performance.result.brier, 3)} · ${performance.result.evaluated} evaluated`
+              : "No real backtest sample yet"
+          }
           accent="default"
         />
       </div>
@@ -197,36 +201,45 @@ export default function DashboardPage() {
                   <span className="text-[10px] font-medium uppercase tracking-wide text-ink-400">vs</span>
                   <p className="min-w-0 truncate text-right text-sm font-semibold text-ink-900">{nextFixture.awayTeam.name}</p>
                 </div>
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                  {[
-                    { label: "Home", value: nextFixture.prediction.outcomes.home },
-                    { label: "Draw", value: nextFixture.prediction.outcomes.draw },
-                    { label: "Away", value: nextFixture.prediction.outcomes.away },
-                  ].map((outcome) => (
-                    <div key={outcome.label}>
-                      <p className="font-mono text-lg font-semibold tabular-nums text-ink-900">
-                        {pct(outcome.value, 0)}
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-ink-500">{outcome.label}</p>
+                {nextFixture.prediction ? (
+                  <>
+                    <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                      {[
+                        { label: "Home", value: nextFixture.prediction.outcomes.home },
+                        { label: "Draw", value: nextFixture.prediction.outcomes.draw },
+                        { label: "Away", value: nextFixture.prediction.outcomes.away },
+                      ].map((outcome) => (
+                        <div key={outcome.label}>
+                          <p className="font-mono text-lg font-semibold tabular-nums text-ink-900">
+                            {pct(outcome.value, 0)}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-ink-500">{outcome.label}</p>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-                <div className="mt-3">
-                  <ProbabilityBar
-                    home={nextFixture.prediction.outcomes.home}
-                    draw={nextFixture.prediction.outcomes.draw}
-                    away={nextFixture.prediction.outcomes.away}
-                    homeLabel={nextFixture.homeTeam.name}
-                    awayLabel={nextFixture.awayTeam.name}
-                  />
-                </div>
-                <div className="mt-4 flex items-center justify-between border-t border-ink-100 pt-3 text-[10px]">
-                  <span className="text-ink-500">Expected goals</span>
-                  <span className="font-mono tabular-nums text-ink-700">
-                    {number(nextFixture.prediction.expectedGoals.home, 2)} –{" "}
-                    {number(nextFixture.prediction.expectedGoals.away, 2)}
-                  </span>
-                </div>
+                    <div className="mt-3">
+                      <ProbabilityBar
+                        home={nextFixture.prediction.outcomes.home}
+                        draw={nextFixture.prediction.outcomes.draw}
+                        away={nextFixture.prediction.outcomes.away}
+                        homeLabel={nextFixture.homeTeam.name}
+                        awayLabel={nextFixture.awayTeam.name}
+                      />
+                    </div>
+                    <div className="mt-4 flex items-center justify-between border-t border-ink-100 pt-3 text-[10px]">
+                      <span className="text-ink-500">Expected goals</span>
+                      <span className="font-mono tabular-nums text-ink-700">
+                        {number(nextFixture.prediction.expectedGoals.home, 2)} –{" "}
+                        {number(nextFixture.prediction.expectedGoals.away, 2)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <p className="mt-4 rounded-lg border border-caution-500/20 bg-caution-500/[0.05] px-3 py-3 text-xs leading-relaxed text-caution-700">
+                    Live fixture data is available. Model output is withheld until this competition has 60 real
+                    historical matches.
+                  </p>
+                )}
               </CardBody>
             </Card>
           ) : null}
@@ -238,7 +251,7 @@ export default function DashboardPage() {
                 <span className="text-ink-500">Dixon-Coles rho</span>
                 <span className="text-right font-mono text-ink-800">
                   {competitions
-                    .map((view) => `${view.competition.name.split(" ")[0]} ${view.model.rho.toFixed(3)}`)
+                    .map((view) => `${view.competition.name.split(" ")[0]} ${view.model.matchesUsed >= 60 ? view.model.rho.toFixed(3) : "n/a"}`)
                     .join(" · ")}
                 </span>
               </div>

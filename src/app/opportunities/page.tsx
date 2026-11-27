@@ -25,9 +25,11 @@ export default async function OpportunitiesPage({
   const { status } = await searchParams;
   const active = FILTERS.find((filter) => filter.key === status) ?? FILTERS[0];
 
-  const all = getRecommendations();
-  const actionable = getActionableRecommendations();
-  const performance = getAggregatePerformance();
+  const [all, actionable, performance] = await Promise.all([
+    getRecommendations(),
+    getActionableRecommendations(),
+    getAggregatePerformance(),
+  ]);
   const matched = active.statuses ? all.filter((row) => active.statuses?.includes(row.status)) : all;
   // The board can hold thousands of rows on a full global card; render a bounded page of them.
   const PAGE_SIZE = 120;
@@ -53,7 +55,7 @@ export default async function OpportunitiesPage({
       <ShadowModeNotice
         roi={performance.result.roi}
         brier={performance.result.brier}
-        evaluated={performance.result.bets}
+        evaluatedFixtures={performance.result.evaluated}
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

@@ -26,13 +26,16 @@ one AI call:
 - A bet builder with correlation handling.
 - Supabase schema and RLS policies (`supabase/migrations`).
 
-### Important: the data is simulated
+### Live data only
 
-No football or odds provider credentials are configured in this checkout. The three live football
-adapters and three odds adapters are implemented and wired through the failover chain, but with no
-keys every call resolves to the deterministic simulated dataset (`src/lib/data/dataset.ts`), so the
-engine, the gating and the measurement pipeline can be exercised end to end. Every page says so. **Performance figures in this
-build are not evidence of real-world profitability.**
+Application pages and APIs read a scheduled live-data snapshot from Supabase. Provider errors are
+surfaced and never replaced with generated fixtures, results, odds or performance figures. The
+deterministic dataset in `src/lib/data/dataset.ts` is used only by offline engine checks.
+
+The first ingestion is scheduled daily at 06:00 UTC by Vercel Cron. Before the first successful
+sync, the UI shows an explicit unavailable state. Model output is withheld until a competition has
+at least 60 real historical matches; performance remains unavailable until there are evaluated
+real fixtures.
 
 ## Quick start
 
@@ -44,8 +47,10 @@ bun run check:engine # engine and data acceptance checks
 bun run build
 ```
 
-Copy `.env.example` to `.env` and fill in only what you need. With no variables set the app runs on
-demo data without Groq.
+Copy `.env.example` to `.env` and configure the providers, Supabase server credentials and
+`CRON_SECRET`. Apply the migrations, including `0003_live_dataset_snapshots.sql`, then deploy.
+Vercel Cron runs the first sync on its next schedule. To trigger it manually, send a GET request to
+`/api/cron/ingest` with `Authorization: Bearer <CRON_SECRET>`.
 
 | Variable | Used for |
 | --- | --- |
@@ -66,7 +71,7 @@ Pages: `/` desk, `/fixtures`, `/match/[id]`, `/opportunities`, `/quick-analysis`
 
 API: `/api/fixtures`, `/api/fixtures/[id]`, `/api/predictions`, `/api/recommendations`,
 `/api/imports/text`, `/api/bet-builder`, `/api/performance`, `/api/analysis/match/[id]`,
-`/api/analysis/daily`.
+`/api/analysis/daily`, `/api/cron/ingest` (protected).
 
 ## Provider failover
 
@@ -89,13 +94,13 @@ cooldown. Quota headers from the provider override the local count when they rep
 are classified — 429 honours `Retry-After`, 401/403 pauses the key for 30 minutes, 5xx/timeouts back
 off exponentially and open the circuit after three, malformed JSON pauses briefly — and every one of
 them moves the request to the next provider. Results carry an attempt log, so the source of a number
-is never guessed. When all live providers are exhausted the call falls back to the simulated dataset
-and is marked `degraded`.
+is never guessed. When all live providers are exhausted the operation returns an error; it never
+falls back to generated data.
 
 The ledger is per-process memory. A multi-instance deployment should move it to Postgres or Redis;
 `/pipeline` shows the live state and `/api/providers` returns it as JSON.
 
-Run the offline failover checks with `bun run check:providers` — 31 checks covering failover,
+Run the offline failover checks with `bun run check:providers` — 33 checks covering failover,
 cooldowns, the circuit breaker and credential rotation.
 
 Production credentials live in Vercel, not in the repo. `bun run env:push` upserts every variable in
@@ -114,17 +119,17 @@ are blended 15% toward the no-vig market price, then compared with the best avai
 
 See `docs/prediction-methodology.md` for formulas, thresholds and the deliberate deviations.
 
-## Not built yet
+## Current limits
 
-- Credential-backed ingestion into the database. The three football adapters and three odds adapters
-  are implemented and wired through the failover chain, but they have not been exercised against live
-  keys here, and the pages still read the in-memory demo store.
-- Supabase persistence: the SQL exists, but the repository layer still reads the in-memory demo store.
+- The scheduled feed stores a bounded application snapshot in Supabase. It does not yet populate
+  the normalized competition/fixture/odds tables from the broader schema.
+- Provider responses may be paginated or plan-limited; verify coverage in `/pipeline` and the
+  ingestion report before relying on model output.
 - Authentication UI and per-user uploads; SportyBet PDF extraction and OCR fallback.
-- Vercel Cron endpoints and the database job queue worker.
+- A persistent distributed provider-quota ledger and database job queue worker.
 - Corner, card, first-half and player-prop models. These are shown as unsupported rather than derived
   from goals, because deriving them would be fabrication.
 - Staking/bankroll management beyond flat-stake reporting.
 
-The database migrations have not been executed here (no Postgres instance is available in this
-environment); review them against your project before applying.
+Apply migration `0003_live_dataset_snapshots.sql` to the linked Supabase project before the first
+scheduled ingestion.

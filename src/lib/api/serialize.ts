@@ -51,6 +51,7 @@ export function predictionPayload(prediction: MatchPrediction) {
 }
 
 export function fixtureSummary(view: FixtureView) {
+  const prediction = view.prediction;
   return {
     fixture_id: view.fixture.id,
     kickoff_at: view.fixture.kickoffAt,
@@ -63,16 +64,19 @@ export function fixtureSummary(view: FixtureView) {
     },
     home_team: { id: view.homeTeam.id, name: view.homeTeam.name },
     away_team: { id: view.awayTeam.id, name: view.awayTeam.name },
-    model: {
-      version: view.prediction.modelVersion,
-      data_cutoff_at: view.prediction.dataCutoffAt,
-      expected_goals: view.prediction.expectedGoals,
-      probability_1x2: view.prediction.outcomes,
-      confidence: view.prediction.confidence,
-      data_quality: view.prediction.dataQuality,
-    },
-    markets_analysed: view.prediction.markets.length,
-    actionable: view.prediction.markets
+    model: prediction
+      ? {
+          version: prediction.modelVersion,
+          data_cutoff_at: prediction.dataCutoffAt,
+          expected_goals: prediction.expectedGoals,
+          probability_1x2: prediction.outcomes,
+          confidence: prediction.confidence,
+          data_quality: prediction.dataQuality,
+        }
+      : null,
+    prediction_available: prediction !== null,
+    markets_analysed: prediction?.markets.length ?? 0,
+    actionable: prediction?.markets
       .filter((market) => isActionable(market.status))
       .map((market) => ({
         market: market.market,
@@ -82,8 +86,8 @@ export function fixtureSummary(view: FixtureView) {
         observed_odds: market.observedOdds,
         expected_value: market.expectedValue,
         status: market.status,
-      })),
-    warnings: view.prediction.warnings,
+      })) ?? [],
+    warnings: prediction?.warnings ?? ["Prediction unavailable: at least 60 real historical matches are required."],
   };
 }
 

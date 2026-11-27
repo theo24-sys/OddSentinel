@@ -10,7 +10,7 @@ import type { FixtureView, RecommendationView } from "@/lib/data/store";
 import { getActionableRecommendations, getRecommendations, getFixtureView } from "@/lib/data/store";
 import type { CouponResult } from "@/lib/engine/coupon";
 import { isActionable } from "@/lib/engine/value";
-import type { MarketPrediction } from "@/lib/engine/predict";
+import type { MarketPrediction, MatchPrediction } from "@/lib/engine/predict";
 import type { RecommendationStatus } from "@/lib/domain/types";
 import { GROQ_MODEL, groqStructured, isGroqConfigured } from "./client";
 import { BETTING_INSTRUCTIONS_PROMPT, DAILY_OPPORTUNITY_PROMPT, MATCH_ANALYSIS_PROMPT } from "./prompts";
@@ -57,6 +57,7 @@ export interface MatchAnalysis {
 
 const round = (value: number, digits = 4) => Math.round(value * 10 ** digits) / 10 ** digits;
 const fmtPct = (value: number) => `${(value * 100).toFixed(1)}%`;
+type ModelledFixtureView = FixtureView & { prediction: MatchPrediction };
 
 function lineMatches(left: number | null, right: number | null): boolean {
   if (left === null && right === null) return true;
@@ -64,7 +65,7 @@ function lineMatches(left: number | null, right: number | null): boolean {
   return Math.abs(left - right) < 1e-6;
 }
 
-function riskFactorsFor(view: FixtureView, market: MarketPrediction): string[] {
+function riskFactorsFor(view: ModelledFixtureView, market: MarketPrediction): string[] {
   const risks: string[] = [];
   if (!market.oddsVerified) risks.push("The price is from an unverified feed.");
   if (market.oddsAgeMinutes !== null && market.oddsAgeMinutes >= 0) {
@@ -80,7 +81,7 @@ function riskFactorsFor(view: FixtureView, market: MarketPrediction): string[] {
   return [...new Set(risks)].slice(0, 6);
 }
 
-export function buildMatchEvidence(view: FixtureView) {
+export function buildMatchEvidence(view: ModelledFixtureView) {
   const prediction = view.prediction;
   const core = prediction.markets.filter(
     (market) =>
@@ -165,7 +166,7 @@ export function buildMatchEvidence(view: FixtureView) {
   };
 }
 
-export function verifyReport(report: GroqMatchReport, view: FixtureView): {
+export function verifyReport(report: GroqMatchReport, view: ModelledFixtureView): {
   accepted: VerifiedMarket[];
   rejected: { market: string; selection: string; line: number | null; reason: string }[];
 } {
@@ -236,7 +237,7 @@ export function verifyReport(report: GroqMatchReport, view: FixtureView): {
   return { accepted, rejected };
 }
 
-export function templateAnalysis(view: FixtureView, note: string, source: "template"): MatchAnalysis {
+export function templateAnalysis(view: ModelledFixtureView, note: string, source: "template"): MatchAnalysis {
   const prediction = view.prediction;
   const actionable = prediction.markets
     .filter((market) => isActionable(market.status))
@@ -288,8 +289,9 @@ export function templateAnalysis(view: FixtureView, note: string, source: "templ
 }
 
 export async function generateMatchAnalysis(fixtureId: string): Promise<MatchAnalysis | null> {
-  const view = getFixtureView(fixtureId);
-  if (!view) return null;
+  const found = await getFixtureView(fixtureId);
+  if (!found?.prediction) return null;
+  const view: ModelledFixtureView = { ...found, prediction: found.prediction };
 
   if (!isGroqConfigured()) {
     return templateAnalysis(
@@ -355,9 +357,8 @@ export interface DailyBrief {
   generatedAt: string;
 }
 
-function briefFromData(note: string): DailyBrief {
-  const actionable = getActionableRecommendations();
-  const rows = getRecommendations();
+async function briefFromData(note: string): Promise<DailyBrief> {
+  const [actionable, rows] = await Promise.all([getActionableRecommendations(), getRecommendations()]);
   const avoid = rows.filter((row) => row.status === "AVOID").slice(0, 8);
   const insufficient = rows.filter((row) => row.status === "INSUFFICIENT_DATA").slice(0, 8);
 
@@ -399,8 +400,8 @@ export async function generateDailyBrief(): Promise<DailyBrief> {
     return briefFromData("GROQ_API_KEY is not configured. " + fallbackNote);
   }
 
-  const actionable = getActionableRecommendations().slice(0, 16);
-  const rows = getRecommendations();
+  const [actionableRows, rows] = await Promise.all([getActionableRecommendations(), getRecommendations()]);
+  const actionable = actionableRows.slice(0, 16);
   const payload = {
     opportunities: actionable.map((row) => ({
       fixture: `${row.homeTeam} vs ${row.awayTeam}`,

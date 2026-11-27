@@ -1,4 +1,5 @@
 import { getProviderStatus } from "@/lib/providers";
+import { getDatasetMeta } from "@/lib/data/store";
 import type { ProviderSnapshot } from "@/lib/providers/limits";
 import { Badge, Card, CardBody, CardHead } from "@/components/ui";
 
@@ -90,8 +91,9 @@ function ProviderCard({ provider, configured }: { provider: ProviderSnapshot; co
   );
 }
 
-export default function PipelinePage() {
+export default async function PipelinePage() {
   const status = getProviderStatus();
+  const data = await getDatasetMeta();
   const football = status.providers.filter((provider) => provider.capability === "football");
   const odds = status.providers.filter((provider) => provider.capability === "odds");
   const footballConfigured = new Set(status.configured.football);
@@ -104,14 +106,17 @@ export default function PipelinePage() {
         <h1 className="mt-1.5 text-3xl leading-tight text-ink-950 md:text-[38px]">Provider pipeline</h1>
         <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-600">
           Three football APIs and three odds APIs sit behind one interface. Each key has its own quota, and the chain
-          fails over automatically when a provider rate-limits, runs out of requests or goes down.
+          fails over automatically when a provider rate-limits, runs out of requests or goes down. Synthetic fallback
+          data is disabled.
         </p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="border-l-2 border-ink-900 bg-surface/60 px-4 py-3">
           <p className="eyebrow">Mode</p>
-          <p className="mt-1 font-display text-lg text-ink-900">{status.isLive ? "Live keys present" : "Simulated data"}</p>
+          <p className="mt-1 font-display text-lg text-ink-900">
+            {status.isLive ? "Live providers configured" : "Live providers unavailable"}
+          </p>
           <p className="mt-1 text-[11px] leading-snug text-ink-500">
             {status.configured.football.length}/3 football · {status.configured.odds.length}/3 odds configured
           </p>
@@ -119,10 +124,10 @@ export default function PipelinePage() {
         <div className="border-l-2 border-ink-900 bg-surface/60 px-4 py-3">
           <p className="eyebrow">Failover order</p>
           <p className="mt-1 font-mono text-[11px] leading-relaxed text-ink-800">
-            {football.length > 0 ? football.map((provider) => provider.id).join(" → ") : "demo"}
+            {football.length > 0 ? football.map((provider) => provider.id).join(" → ") : "none configured"}
           </p>
           <p className="mt-1 font-mono text-[11px] leading-relaxed text-ink-500">
-            {odds.length > 0 ? odds.map((provider) => provider.id).join(" → ") : "demo"}
+            {odds.length > 0 ? odds.map((provider) => provider.id).join(" → ") : "none configured"}
           </p>
         </div>
         <div className="border-l-2 border-ink-900 bg-surface/60 px-4 py-3">
@@ -132,12 +137,29 @@ export default function PipelinePage() {
             Outline: 429 honours Retry-After, three consecutive outages open the circuit.
           </p>
         </div>
+        <div className="border-l-2 border-ink-900 bg-surface/60 px-4 py-3">
+          <p className="eyebrow">Supabase snapshot</p>
+          <p className="mt-1 font-display text-lg text-ink-900">
+            {data.dataError ? "Unavailable" : data.hasSnapshot ? "Loaded" : "Not ingested"}
+          </p>
+          <p className="mt-1 text-[11px] leading-snug text-ink-500">
+            {data.hasSnapshot
+              ? `${data.fixtures} fixtures · ${data.historicalMatches} results · ${data.oddsSnapshots} prices`
+              : data.dataError ?? "Run the protected ingestion endpoint to fetch live data."}
+          </p>
+        </div>
       </div>
 
       <div className="border-l-2 border-caution-500 bg-caution-500/[0.07] px-4 py-3 text-[11px] leading-relaxed text-ink-700">
         <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-caution-700">Current notice</span>{" "}
         {status.notice}
       </div>
+      {data.lastIngestionWarnings.length > 0 ? (
+        <div className="border-l-2 border-caution-500 bg-caution-500/[0.07] px-4 py-3 text-[11px] leading-relaxed text-ink-700">
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-caution-700">Last ingestion</span>{" "}
+          {data.lastIngestionWarnings.slice(0, 3).join(" ")}
+        </div>
+      ) : null}
 
       <Card>
         <CardHead
@@ -165,7 +187,7 @@ export default function PipelinePage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHead title="How the fallback works" />
+          <CardHead title="Live provider failure behavior" />
           <CardBody className="space-y-2 text-[12px] leading-relaxed text-ink-700">
             <p>
               <span className="text-ink-900">1. Budget check.</span> Each provider tracks a per-minute and per-day
@@ -181,8 +203,9 @@ export default function PipelinePage() {
               pause. Each of these moves to the next provider.
             </p>
             <p>
-              <span className="text-ink-900">4. Labelled fallback.</span> If every live provider is exhausted the call
-              returns the simulated dataset and marks the result degraded with an attempt log — never silently.
+              <span className="text-ink-900">4. No synthetic fallback.</span> If every live provider is exhausted, the
+              operation reports an error. The last Supabase snapshot remains available with its original sync time;
+              generated data is never substituted.
             </p>
           </CardBody>
         </Card>
