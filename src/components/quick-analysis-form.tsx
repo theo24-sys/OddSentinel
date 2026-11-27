@@ -3,7 +3,7 @@
 import { type ChangeEvent, useState } from "react";
 import Link from "next/link";
 import { odds, pct, signedPct } from "@/lib/format";
-import { MAX_IMPORT_FIXTURES, MAX_IMPORT_TEXT_LENGTH } from "@/lib/imports/text";
+import { MAX_IMPORT_FIXTURES, MAX_IMPORT_TEXT_LENGTH, parseFixtureText } from "@/lib/imports/text";
 
 const MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024;
 const MAX_PDF_PAGES = 50;
@@ -112,6 +112,16 @@ export function QuickAnalysisForm() {
         throw new Error("No selectable text found. Scanned/image-only PDFs need OCR, which is not supported yet.");
       }
 
+      const fixtureLines = parseFixtureText(extractedText).fixtures.map((fixture) => fixture.raw);
+      if (fixtureLines.length === 0) {
+        throw new Error("No fixture rows could be identified in this PDF's selectable text.");
+      }
+      if (fixtureLines.length > MAX_IMPORT_FIXTURES) {
+        throw new Error(
+          `This PDF contains more than ${MAX_IMPORT_FIXTURES} fixture rows. Use a smaller PDF or split the text.`,
+        );
+      }
+      extractedText = fixtureLines.join("\n");
       const currentText = text.trim();
       const combinedText = currentText ? `${currentText}\n${extractedText}` : extractedText;
       if (combinedText.length > MAX_IMPORT_TEXT_LENGTH) {
@@ -119,7 +129,9 @@ export function QuickAnalysisForm() {
       }
 
       setText(combinedText);
-      setPdfNotice(`Extracted selectable text from ${pageCount} page(s) of ${file.name}. Review it, then analyse.`);
+      setPdfNotice(
+        `Extracted ${fixtureLines.length} possible fixture row(s) from ${pageCount} page(s) of ${file.name}; unrelated PDF text was skipped. Review it, then analyse.`,
+      );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not extract text from this PDF.");
     } finally {

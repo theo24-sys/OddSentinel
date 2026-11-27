@@ -322,6 +322,16 @@ check("parses two valid fixture lines", parsed.fixtures.length === 2, String(par
 check("flags the unreadable line", parsed.unresolved.length === 1);
 check("reads the competition hint", parsed.fixtures[1]?.competition === "La Liga", String(parsed.fixtures[1]?.competition));
 check("reads the kickoff time", parsed.fixtures[1]?.kickoff === "19:00", String(parsed.fixtures[1]?.kickoff));
+const sportybetRows = parseFixtureText(
+  "33740 Nottingham Forest vs Chelsea 2.50 3.50 3.00 2.5\n33740 23:00 Nottingham Forest - Chelsea 2.50 3.50 3.00 2.5 1.79 2.05",
+);
+check("strips SportyBet fixture IDs from home team names", sportybetRows.fixtures[0]?.home === "Nottingham Forest");
+check("ignores all trailing SportyBet odds columns", sportybetRows.fixtures[1]?.away === "Chelsea");
+check("retains kickoff times after stripping fixture IDs", sportybetRows.fixtures[1]?.kickoff === "23:00");
+check(
+  "preserves team names beginning with four-digit years",
+  parseFixtureText("1860 Munich vs Borussia Dortmund").fixtures[0]?.home === "1860 Munich",
+);
 
 const resolvable = dataset.fixtures.slice(0, 5).map((fixture) => {
   const home = dataset.teams.find((team) => team.id === fixture.homeTeamId)?.name ?? "";

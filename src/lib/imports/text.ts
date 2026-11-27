@@ -32,16 +32,20 @@ const BULLET_PREFIX = /^(?:(?:\d{1,3}[.)])|[-*•·])\s*/;
 const TRAILING_ODDS = /(?:\s*[,;\t|]\s*|\s+)(?:@\s*)?(?:\(\s*)?\d{1,3}[.,]\d{1,3}(?:\s*\))?\s*$/;
 
 function stripTrailingOdds(value: string): { value: string; removed: boolean } {
-  const match = value.match(TRAILING_ODDS);
-  if (!match) return { value, removed: false };
-
-  return {
-    value: value
+  let cleaned = value.trim();
+  let removed = false;
+  while (true) {
+    const match = cleaned.match(TRAILING_ODDS);
+    if (!match) break;
+    const next = cleaned
       .slice(0, match.index)
       .trim()
-      .replace(/\s+(?:[-–—]|[,;|:])\s*$/, ""),
-    removed: true,
-  };
+      .replace(/\s+(?:[-–—]|[,;|:])\s*$/, "");
+    if (next === cleaned) break;
+    cleaned = next;
+    removed = true;
+  }
+  return { value: cleaned, removed };
 }
 
 export function parseFixtureText(text: string): TextParseResult {
@@ -57,7 +61,7 @@ export function parseFixtureText(text: string): TextParseResult {
   for (const line of lines) {
     if (/^(matches|games|fixtures|coupon)\s*:?$/i.test(line)) continue;
 
-    const cleaned = line.replace(BULLET_PREFIX, "").trim();
+    const cleaned = line.replace(BULLET_PREFIX, "").replace(/^\d{5,}\s+/, "").trim();
     let competition: string | null = null;
     let working = cleaned;
     let ignoredTrailingColumns = false;
