@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { getDatasetMeta } from "@/lib/data/store";
 import { Nav } from "@/components/nav";
 import "./globals.css";
@@ -13,6 +14,15 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const requestHeaders = await headers();
+  if (requestHeaders.get("x-oddsintel-pathname") === "/login") {
+    return (
+      <html lang="en">
+        <body className="min-h-screen bg-paper text-ink-900 antialiased">{children}</body>
+      </html>
+    );
+  }
+
   const meta = await getDatasetMeta();
   const feedLabel = meta.dataError
     ? "Data unavailable"

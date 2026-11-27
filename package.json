@@ -12,6 +12,7 @@
     "env:push": "bun run scripts/vercel-env.ts"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "next": "^15.5.0",
     "react": "^19.1.0",

@@ -24,6 +24,7 @@ one AI call:
   every AI-returned selection and a deterministic fallback when no key is configured.
 - Plain-text fixture import with deterministic parsing and ambiguity-aware fixture resolution.
 - A bet builder with correlation handling.
+- Supabase phone OTP sign-in with cookie-backed sessions and authentication required for workspace pages and APIs.
 - Supabase schema and RLS policies (`supabase/migrations`).
 
 ### Live data only
@@ -48,7 +49,10 @@ bun run build
 ```
 
 Copy `.env.example` to `.env` and configure the providers, Supabase server credentials and
-`CRON_SECRET`. Apply the migrations, including `0003_live_dataset_snapshots.sql`, then deploy.
+`CRON_SECRET`. Enable Phone under Supabase Auth providers and configure an SMS delivery provider.
+Apply the migrations, including `0003_live_dataset_snapshots.sql`, then deploy.
+Phone OTP is handled by Supabase Auth (not the MSG91 client widget); configure a supported SMS provider
+or a Supabase custom SMS hook in the Auth settings.
 Vercel Cron runs the first sync on its next schedule. To trigger it manually, send a GET request to
 `/api/cron/ingest` with `Authorization: Bearer <CRON_SECRET>`.
 
@@ -66,8 +70,8 @@ Secrets stay server-side. Nothing sensitive is exposed through `NEXT_PUBLIC_` va
 
 ## Routes
 
-Pages: `/` desk, `/fixtures`, `/match/[id]`, `/opportunities`, `/quick-analysis`, `/bet-builder`,
-`/performance`, `/pipeline` (provider chain health and quota).
+Pages: `/login` (phone OTP), `/` desk, `/fixtures`, `/match/[id]`, `/opportunities`,
+`/quick-analysis`, `/bet-builder`, `/performance`, `/pipeline` (provider chain health and quota).
 
 API: `/api/fixtures`, `/api/fixtures/[id]`, `/api/predictions`, `/api/recommendations`,
 `/api/imports/text`, `/api/bet-builder`, `/api/performance`, `/api/analysis/match/[id]`,
@@ -125,7 +129,7 @@ See `docs/prediction-methodology.md` for formulas, thresholds and the deliberate
   the normalized competition/fixture/odds tables from the broader schema.
 - Provider responses may be paginated or plan-limited; verify coverage in `/pipeline` and the
   ingestion report before relying on model output.
-- Authentication UI and per-user uploads; SportyBet PDF extraction and OCR fallback.
+- Per-user uploads; SportyBet PDF extraction and OCR fallback.
 - A persistent distributed provider-quota ledger and database job queue worker.
 - Corner, card, first-half and player-prop models. These are shown as unsupported rather than derived
   from goals, because deriving them would be fabrication.

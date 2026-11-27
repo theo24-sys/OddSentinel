@@ -1,0 +1,13 @@
+ docs/prediction-methodology.md       | 169 [32m+++++++++++++++++[m
+ scripts/engine-check.ts              | 358 [32m+++++++++++++++++++++++++++++++++++[m
+ src/app/api/performance/route.ts     |  32 [32m++++[m
+ src/app/globals.css                  |  81 [32m++++++++[m
+ src/app/layout.tsx                   | 121 [32m++++++++++++[m
+ src/app/page.tsx                     | 299 [32m+++++++++++++++++++++++++++++[m
+ src/app/performance/page.tsx         | 247 [32m++++++++++++++++++++++++[m
+ src/components/calibration-chart.tsx |  71 [32m+++++++[m
+ src/components/nav.tsx               |  57 [32m++++++[m
+ src/components/ui.tsx                | 230 [32m++++++++++++++++++++++[m
+ src/lib/data/store.ts                | 347 [32m+++++++++++++++++++++++++++++++++[m
+ src/lib/engine/backtest.ts           | 259 [32m+++++++++++++++++++++++++[m
+ 12 files changed, 2271 insertions(+)

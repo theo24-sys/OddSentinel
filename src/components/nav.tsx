@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const LINKS = [
   { href: "/", label: "Overview", index: "01", group: "Workspace" },
@@ -15,7 +17,21 @@ const LINKS = [
 
 export function Nav() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [signOutError, setSignOutError] = useState("");
   const groups = ["Workspace", "Analytics"];
+
+  async function signOut() {
+    setSignOutError("");
+    try {
+      const { error } = await createSupabaseBrowserClient().auth.signOut();
+      if (error) throw error;
+      router.replace("/login");
+      router.refresh();
+    } catch (caught) {
+      setSignOutError(caught instanceof Error ? caught.message : "Could not sign out.");
+    }
+  }
 
   return (
     <nav aria-label="Main navigation" className="flex items-center gap-4 overflow-x-auto lg:block lg:space-y-7">
@@ -52,6 +68,16 @@ export function Nav() {
           </div>
         </div>
       ))}
+      <div className="shrink-0 lg:shrink">
+        <button
+          className="rounded-lg px-2.5 py-2 text-xs font-medium text-ink-600 transition-colors hover:bg-ink-50 hover:text-ink-900"
+          onClick={signOut}
+          type="button"
+        >
+          Sign out
+        </button>
+        {signOutError ? <p className="max-w-48 px-2.5 text-[10px] text-alert-700">{signOutError}</p> : null}
+      </div>
     </nav>
   );
 }
