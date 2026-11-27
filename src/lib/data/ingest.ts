@@ -267,14 +267,15 @@ export async function runLiveIngestion(): Promise<IngestionReport> {
 
   const teamsById = new Map(teams.map((team) => [team.id, team]));
   const fixtures = fixtureResult.data.filter((fixture) => {
-    const accepted =
-      competitionsById.has(fixture.competitionId) &&
-      teamsById.has(fixture.homeTeamId) &&
-      teamsById.has(fixture.awayTeamId);
-    if (!accepted) {
-      warnings.push(`Skipped fixture ${fixture.id}: competition or team metadata was unavailable.`);
+    const missing: string[] = [];
+    if (!competitionsById.has(fixture.competitionId)) missing.push(`competition ${fixture.competitionId}`);
+    if (!teamsById.has(fixture.homeTeamId)) missing.push(`team ${fixture.homeTeamId}`);
+    if (!teamsById.has(fixture.awayTeamId)) missing.push(`team ${fixture.awayTeamId}`);
+    if (missing.length > 0) {
+      warnings.push(`Skipped fixture ${fixture.id}: metadata missing for ${missing.join(", ")}.`);
+      return false;
     }
-    return accepted;
+    return true;
   });
   const relevantCompetitions = [...new Set(fixtures.map((fixture) => fixture.competitionId))]
     .map((id) => competitionsById.get(id))

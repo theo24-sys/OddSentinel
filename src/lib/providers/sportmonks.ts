@@ -180,13 +180,17 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
     return (await getEnvelope<T>(operation, path)).data as T;
   }
 
-  async function getAll<T>(operation: string, path: string): Promise<{ data: T[]; requestsUsed: number }> {
+  async function getAll<T>(
+    operation: string,
+    path: string,
+    perPage = 25,
+  ): Promise<{ data: T[]; requestsUsed: number }> {
     const data: T[] = [];
     let page = 1;
     let hasMore = true;
     while (hasMore) {
       const separator = path.includes("?") ? "&" : "?";
-      const envelope = await getEnvelope<T[]>(operation, `${path}${separator}page=${page}`);
+      const envelope = await getEnvelope<T[]>(operation, `${path}${separator}per_page=${perPage}&page=${page}`);
       if (!Array.isArray(envelope.data)) {
         throw new ProviderFailure({
           providerId: PROVIDER_ID,
@@ -235,9 +239,9 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
     id: meta.id,
     displayName: meta.name,
     async getCompetitions(): Promise<ProviderResult<Competition[]>> {
-      const leagues = await get<SmLeague[]>("getCompetitions", "/leagues?include=country");
+      const result = await getAll<SmLeague>("getCompetitions", "/leagues?include=country", 50);
       return {
-        data: leagues.map((league) => ({
+        data: result.data.map((league) => ({
           id: `sm:${league.id}:${league.current_season?.id ?? 0}`,
           name: league.name,
           country: league.country?.name ?? "Unknown",
@@ -248,7 +252,7 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
         })),
         source: PROVIDER_ID,
         fetchedAt: new Date().toISOString(),
-        requestsUsed: 1,
+        requestsUsed: result.requestsUsed,
       };
     },
 
@@ -263,7 +267,7 @@ export function createSportmonksProvider(apiTokens: readonly string[]): Football
           detail: `competitionId ${competitionId} is not an sm:<leagueId>:<seasonId> reference`,
         });
       }
-      const result = await getAll<SmTeam>("getTeams", `/teams/seasons/${seasonId}`);
+      const result = await getAll<SmTeam>("getTeams", `/teams/seasons/${seasonId}`, 50);
       return {
         data: result.data.map((team) => ({
           id: `sm-team:${team.id}`,

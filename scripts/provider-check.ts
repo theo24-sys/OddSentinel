@@ -313,13 +313,26 @@ async function main(): Promise<void> {
   globalThis.fetch = async (input) => {
     const url = String(input);
     requestUrls.push(url);
-    const data = url.includes("/teams/seasons/27897")
-      ? [{ id: 445, name: "Team A", short_code: "TA" }]
-      : [];
-    return new Response(JSON.stringify({ data, meta: { pagination: { has_more: false } } }), {
+    const page = new URL(url).searchParams.get("page");
+    const leaguePage = url.includes("/leagues?");
+    const data = leaguePage
+      ? [
+          {
+            id: page === "1" ? 271 : 272,
+            name: page === "1" ? "League A" : "League B",
+            current_season: { id: page === "1" ? 27897 : 27898, name: "2026" },
+          },
+        ]
+      : url.includes("/teams/seasons/27897")
+        ? [{ id: 445, name: "Team A", short_code: "TA" }]
+        : [];
+    return new Response(
+      JSON.stringify({ data, meta: { pagination: { has_more: leaguePage && page === "1" } } }),
+      {
       status: 200,
       headers: { "content-type": "application/json" },
-    });
+      },
+    );
   };
   try {
     const sportmonks = createSportmonksProvider(["test-token"]);
@@ -328,6 +341,14 @@ async function main(): Promise<void> {
       "Sportmonks fixtures use the between endpoint",
       requestUrls[0]?.includes("/fixtures/between/2026-01-01/2026-01-15") === true &&
         !requestUrls[0]?.includes("filters="),
+    );
+
+    requestUrls.length = 0;
+    const competitions = await sportmonks.getCompetitions();
+    check("Sportmonks league metadata paginates at 50 per page", competitions.data.length === 2);
+    check(
+      "Sportmonks requests later league pages",
+      requestUrls.some((url) => url.includes("per_page=50&page=2")) && competitions.requestsUsed === 2,
     );
 
     requestUrls.length = 0;
