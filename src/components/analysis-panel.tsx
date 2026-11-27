@@ -40,7 +40,7 @@ export function AnalysisPanel({ fixtureId }: { fixtureId: string }) {
             type="button"
             onClick={run}
             disabled={state.status === "loading"}
-            className="rounded-lg border border-verify-600/40 bg-verify-600/10 px-3 py-1.5 text-xs font-medium text-verify-700 transition-colors hover:bg-verify-600/20 disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-11 rounded-xl border border-verify-600/40 bg-verify-600/10 px-3 text-xs font-medium text-verify-700 transition-colors hover:bg-verify-600/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {state.status === "loading" ? "Generating…" : "Generate report"}
           </button>

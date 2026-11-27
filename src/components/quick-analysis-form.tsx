@@ -101,14 +101,14 @@ export function QuickAnalysisForm() {
               type="button"
               onClick={submit}
               disabled={busy || text.trim().length === 0}
-              className="rounded-lg border border-verify-600/40 bg-verify-600/10 px-3.5 py-2 text-xs font-medium text-verify-700 transition-colors hover:bg-verify-600/20 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 rounded-xl border border-verify-600/40 bg-verify-600/10 px-3.5 text-xs font-medium text-verify-700 transition-colors hover:bg-verify-600/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? "Analysing…" : "Resolve and analyse"}
             </button>
             <button
               type="button"
               onClick={() => setText(EXAMPLE)}
-              className="rounded-lg border border-ink-900/15 px-3 py-2 text-xs text-ink-700 hover:bg-ink-900/[0.05]"
+              className="min-h-11 rounded-xl border border-ink-200 px-3 text-xs text-ink-700 hover:bg-ink-50"
             >
               Load example
             </button>

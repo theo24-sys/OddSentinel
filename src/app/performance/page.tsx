@@ -56,7 +56,8 @@ export default async function PerformancePage() {
           hint="Both models use the same point-in-time training data and walk-forward fixtures. Lower Brier and log loss are better."
         />
         <CardBody className="p-0">
-          <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-xs">
             <thead className="text-[10px] uppercase tracking-[0.12em] text-ink-500">
               <tr className="border-b border-ink-900/10">
                 <th className="px-5 py-2 font-medium">Model</th>
@@ -89,6 +90,7 @@ export default async function PerformancePage() {
               ))}
             </tbody>
           </table>
+          </div>
           <p className="px-5 py-3 text-[11px] leading-relaxed text-ink-500">
             The comparison is not used to select a winner automatically. Validate on real historical results before
             adding feature-heavy models such as XGBoost or LightGBM.
@@ -150,7 +152,8 @@ export default async function PerformancePage() {
         <Card>
           <CardHead title="By market" hint="Derived markets are consistent with the score matrix, but they are not equally reliable." />
           <CardBody className="p-0">
-            <table className="w-full text-left text-xs">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[440px] text-left text-xs">
               <thead className="text-[10px] uppercase tracking-[0.12em] text-ink-500">
                 <tr className="border-b border-ink-900/10">
                   <th className="px-5 py-2 font-medium">Market</th>
@@ -180,13 +183,15 @@ export default async function PerformancePage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </CardBody>
         </Card>
 
         <Card>
           <CardHead title="By competition" hint="Performance is never pooled into a single headline without breaking it down." />
           <CardBody className="p-0">
-            <table className="w-full text-left text-xs">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[500px] text-left text-xs">
               <thead className="text-[10px] uppercase tracking-[0.12em] text-ink-500">
                 <tr className="border-b border-ink-900/10">
                   <th className="px-5 py-2 font-medium">Competition</th>
@@ -221,6 +226,7 @@ export default async function PerformancePage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </CardBody>
         </Card>
       </div>

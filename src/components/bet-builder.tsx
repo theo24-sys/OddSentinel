@@ -131,7 +131,7 @@ export function BetBuilder({ options }: { options: BetBuilderOption[] }) {
                   return (
                     <label
                       key={option.key}
-                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs transition-colors ${
+                      className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs transition-colors ${
                         active
                           ? "border-verify-600/40 bg-verify-600/10"
                           : "border-ink-900/10 hover:bg-ink-900/[0.03]"
@@ -174,7 +174,7 @@ export function BetBuilder({ options }: { options: BetBuilderOption[] }) {
             type="button"
             onClick={price}
             disabled={busy || chosen.length === 0}
-            className="mt-3 w-full rounded-lg border border-verify-600/40 bg-verify-600/10 px-3 py-2 text-xs font-medium text-verify-700 transition-colors hover:bg-verify-600/20 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-3 min-h-11 w-full rounded-xl border border-verify-600/40 bg-verify-600/10 px-3 text-xs font-medium text-verify-700 transition-colors hover:bg-verify-600/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? "Pricing…" : "Price coupon"}
           </button>

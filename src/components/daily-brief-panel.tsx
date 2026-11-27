@@ -42,7 +42,7 @@ export function DailyBriefPanel() {
           type="button"
           onClick={run}
           disabled={state.status === "loading"}
-          className="rounded-lg border border-ink-900/20 px-3 py-1.5 text-xs font-medium text-ink-800 transition-colors hover:bg-ink-900/[0.06] disabled:opacity-50"
+          className="min-h-11 rounded-xl border border-ink-200 px-3 text-xs font-medium text-ink-800 transition-colors hover:bg-ink-50 disabled:opacity-50"
         >
           {state.status === "loading" ? "Ranking…" : "Generate brief"}
         </button>

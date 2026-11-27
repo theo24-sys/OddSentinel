@@ -110,7 +110,7 @@ export function PhoneOtpForm({ configured, returnTo }: PhoneOtpFormProps) {
             <span className="text-xs font-medium text-ink-700">Mobile number</span>
             <input
               autoComplete="tel"
-              className="w-full rounded-lg border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-900 outline-none transition focus:border-accent-600 focus:ring-2 focus:ring-accent-600/15"
+              className="min-h-12 w-full rounded-xl border border-ink-200 bg-ink-50 px-3 py-2.5 text-sm text-ink-900 outline-none transition placeholder:text-ink-500 focus:border-accent-600 focus:ring-2 focus:ring-accent-600/15"
               inputMode="tel"
               onChange={(event) => setPhone(event.target.value)}
               placeholder="+14155552671"
@@ -121,7 +121,7 @@ export function PhoneOtpForm({ configured, returnTo }: PhoneOtpFormProps) {
             <span className="block text-[11px] text-ink-500">Use international format with + and country code.</span>
           </label>
           <button
-            className="w-full rounded-lg bg-ink-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="min-h-12 w-full rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-paper transition hover:bg-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
             disabled={busy}
             type="submit"
           >
@@ -137,7 +137,7 @@ export function PhoneOtpForm({ configured, returnTo }: PhoneOtpFormProps) {
             <span className="text-xs font-medium text-ink-700">Verification code</span>
             <input
               autoComplete="one-time-code"
-              className="w-full rounded-lg border border-ink-200 bg-white px-3 py-2.5 font-mono text-lg tracking-[0.3em] text-ink-900 outline-none transition focus:border-accent-600 focus:ring-2 focus:ring-accent-600/15"
+              className="min-h-12 w-full rounded-xl border border-ink-200 bg-ink-50 px-3 py-2.5 font-mono text-lg tracking-[0.3em] text-ink-900 outline-none transition focus:border-accent-600 focus:ring-2 focus:ring-accent-600/15"
               inputMode="numeric"
               maxLength={8}
               onChange={(event) => setToken(event.target.value.replace(/\D/g, ""))}
@@ -147,14 +147,14 @@ export function PhoneOtpForm({ configured, returnTo }: PhoneOtpFormProps) {
             />
           </label>
           <button
-            className="w-full rounded-lg bg-ink-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="min-h-12 w-full rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-paper transition hover:bg-accent-500 disabled:cursor-not-allowed disabled:opacity-60"
             disabled={busy}
             type="submit"
           >
             {busy ? "Verifying..." : "Verify and sign in"}
           </button>
           <button
-            className="w-full rounded-lg border border-ink-200 px-4 py-2.5 text-xs font-medium text-ink-700 transition hover:bg-ink-50 disabled:opacity-60"
+            className="min-h-12 w-full rounded-xl border border-ink-200 px-4 py-2.5 text-xs font-medium text-ink-700 transition hover:bg-ink-50 disabled:opacity-60"
             disabled={busy}
             onClick={() => {
               setStep("phone");
@@ -167,7 +167,7 @@ export function PhoneOtpForm({ configured, returnTo }: PhoneOtpFormProps) {
             Use a different number
           </button>
           <button
-            className="w-full text-xs font-medium text-accent-700 hover:text-accent-600 disabled:opacity-60"
+            className="min-h-11 w-full text-xs font-medium text-accent-700 hover:text-accent-600 disabled:opacity-60"
             disabled={busy}
             onClick={resendOtp}
             type="button"

@@ -4,7 +4,7 @@ import { COVERAGE_TONE, STATUS_LABEL, STATUS_TONE } from "@/lib/format";
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-ink-200 bg-surface shadow-sm shadow-ink-900/[0.03] ${className}`}>
+    <section className={`rounded-2xl border border-ink-100 bg-surface shadow-lg shadow-black/10 ${className}`}>
       {children}
     </section>
   );
@@ -20,7 +20,7 @@ export function CardHead({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 px-5 py-4">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 px-4 py-4 sm:px-5">
       <div>
         <h2 className="text-[15px] leading-tight text-ink-900">{title}</h2>
         {hint ? <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-ink-500">{hint}</p> : null}
@@ -31,13 +31,13 @@ export function CardHead({
 }
 
 export function CardBody({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`px-5 py-4 ${className}`}>{children}</div>;
+  return <div className={`px-4 py-4 sm:px-5 ${className}`}>{children}</div>;
 }
 
 export function Badge({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 font-mono text-[10px] uppercase leading-4 tracking-[0.06em] ${className}`}
+      className={`inline-flex min-h-6 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase leading-4 tracking-[0.06em] ${className}`}
     >
       {children}
     </span>
@@ -81,7 +81,7 @@ export function StatTile({
           : "border-t-ink-300";
 
   return (
-    <div className={`rounded-xl border border-ink-200 border-t-2 bg-surface px-4 py-4 shadow-sm shadow-ink-900/[0.02] ${rule}`}>
+    <div className={`rounded-2xl border border-ink-100 border-t-2 bg-surface px-4 py-4 shadow-lg shadow-black/10 ${rule}`}>
       <p className="text-[11px] font-medium text-ink-500">{label}</p>
       <p className={`mt-2 font-sans text-[28px] font-semibold leading-none tracking-tight tabular-nums ${tone}`}>{value}</p>
       {note ? <p className="mt-2 text-[11px] leading-snug text-ink-500">{note}</p> : null}
@@ -108,7 +108,7 @@ export function WarningList({ warnings, title = "Data notes" }: { warnings: stri
 
 export function EmptyState({ title, description }: { title: string; description: string }) {
   return (
-    <div className="border border-dashed border-ink-900/25 px-5 py-8 text-center">
+    <div className="rounded-2xl border border-dashed border-ink-300 bg-ink-50/50 px-5 py-8 text-center">
       <p className="font-sans text-sm font-semibold text-ink-800">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-[11px] leading-relaxed text-ink-500">{description}</p>
     </div>
@@ -136,7 +136,7 @@ export function ProbabilityBar({
 
   return (
     <div>
-      <div className="flex h-2.5 w-full overflow-hidden rounded-[2px] bg-ink-100">
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-ink-100">
         {segments.map((segment) => (
           <div
             key={segment.label}
@@ -210,7 +210,7 @@ export function ScorelineHeatmap({ matrix }: { matrix: number[][] }) {
                   <td
                     key={away}
                     className="h-9 w-12 rounded-[2px] text-center align-middle text-ink-900"
-                    style={{ backgroundColor: `rgba(53, 89, 168, ${0.05 + intensity * 0.55})` }}
+                    style={{ backgroundColor: `rgba(0, 200, 255, ${0.04 + intensity * 0.22})` }}
                     title={`${home}-${away}: ${(probability * 100).toFixed(2)}%`}
                   >
                     {(probability * 100).toFixed(1)}

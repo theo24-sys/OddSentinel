@@ -12,8 +12,8 @@ import {
 } from "recharts";
 import type { CalibrationBin } from "@/lib/engine/calibration";
 
-const AXIS = "#7d8ba0";
-const GRID = "rgba(23,35,52,0.08)";
+const AXIS = "#94a3b8";
+const GRID = "rgba(148,163,184,0.14)";
 
 export function CalibrationChart({ bins }: { bins: CalibrationBin[] }) {
   const data = bins.map((bin) => ({
@@ -39,20 +39,20 @@ export function CalibrationChart({ bins }: { bins: CalibrationBin[] }) {
           />
           <Tooltip
             contentStyle={{
-              background: "#ffffff",
-              border: "1px solid #d7e0ea",
+              background: "#111c2d",
+              border: "1px solid #29384d",
               borderRadius: 8,
               fontSize: 12,
-              color: "#172334",
+              color: "#f1f5f9",
             }}
-            labelStyle={{ color: "#43536a" }}
+            labelStyle={{ color: "#94a3b8" }}
           />
           <Legend wrapperStyle={{ fontSize: 10, color: AXIS, letterSpacing: "0.04em" }} />
           <Line
             type="monotone"
             dataKey="predicted"
             name="Mean predicted"
-            stroke="#0d9488"
+            stroke="#00d6b5"
             strokeWidth={2}
             dot={{ r: 3 }}
           />
@@ -60,7 +60,7 @@ export function CalibrationChart({ bins }: { bins: CalibrationBin[] }) {
             type="monotone"
             dataKey="observed"
             name="Observed hit rate"
-            stroke="#2563eb"
+            stroke="#00c8ff"
             strokeWidth={2}
             dot={{ r: 3 }}
           />
