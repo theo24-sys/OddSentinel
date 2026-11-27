@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ProfileCard } from "@/components/profile-card";
 import { Card, CardBody, CardHead } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -15,14 +14,16 @@ export default function ProfilePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <header>
-        <p className="eyebrow text-accent-600">Account</p>
+        <p className="eyebrow text-accent-600">Workspace</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Profile & settings</h1>
         <p className="mt-2 text-sm leading-relaxed text-ink-500">
-          Manage your signed-in session and jump to account-level data tools.
+          Explore ODDSINTEL tools without an account while sign-in is paused.
         </p>
       </header>
 
-      <ProfileCard />
+      <Card>
+        <CardHead title="Sign-in temporarily disabled" hint="The workspace is currently available without an account." />
+      </Card>
 
       <Card>
         <CardHead title="More from ODDSINTEL" hint="Additional analysis and system tools." />

@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { getDatasetMeta } from "@/lib/data/store";
 import { Nav } from "@/components/nav";
 import { Icon } from "@/components/icons";
@@ -24,15 +23,6 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const requestHeaders = await headers();
-  if (requestHeaders.get("x-oddsintel-pathname") === "/login") {
-    return (
-      <html lang="en">
-        <body className="min-h-screen bg-paper text-ink-900 antialiased">{children}</body>
-      </html>
-    );
-  }
-
   const meta = await getDatasetMeta();
   const feedLabel = meta.dataError ? "Data issue" : meta.hasSnapshot ? "Live data" : "Awaiting sync";
   const feedHealthy = meta.hasSnapshot && !meta.dataError;
