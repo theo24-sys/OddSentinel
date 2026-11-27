@@ -2,6 +2,7 @@ import type { Competition, Fixture, HistoricalMatch, OddsSnapshot, Season, Team 
 import { z } from "zod";
 import { getFootballProviderById, getProviders, getProviderStatus } from "@/lib/providers";
 import type { FixtureReference } from "@/lib/providers/types";
+import { mapCompetitionsToFixtureSeasons } from "./competition-mapping";
 import { getAdminSupabase, type Json } from "./supabase";
 import type { FootballDataset } from "./dataset";
 
@@ -232,11 +233,15 @@ export async function runLiveIngestion(): Promise<IngestionReport> {
     warnings.push(`Historical results were not refreshed: ${error instanceof Error ? error.message : "unknown provider error"}`);
   }
 
-  const competitionsById = new Map(
+  const competitionsById =
     competitionResult.source === fixtureResult.source
-      ? competitionResult.data.map((competition) => [competition.id, competition])
-      : [],
-  );
+      ? mapCompetitionsToFixtureSeasons(competitionResult.data, [
+          ...fixtureResult.data.map(({ competitionId, seasonId }) => ({ competitionId, seasonId })),
+          ...(historyResult?.source === fixtureResult.source
+            ? historyResult.data.map(({ competitionId, seasonId }) => ({ competitionId, seasonId }))
+            : []),
+        ])
+      : new Map();
   if (competitionResult.source !== fixtureResult.source) {
     warnings.push(
       `Competition metadata came from ${competitionResult.source}, but fixtures came from ${fixtureResult.source}; mismatched IDs were excluded.`,

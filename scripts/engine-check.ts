@@ -34,6 +34,7 @@ import { runBacktest } from "../src/lib/engine/backtest";
 import { buildQuotes } from "../src/lib/engine/predict";
 import { getOfflineTestDataset } from "../src/lib/data/dataset";
 import { parseFixtureText, resolveParsedLines } from "../src/lib/imports/text";
+import { mapCompetitionsToFixtureSeasons } from "../src/lib/data/competition-mapping";
 
 let passed = 0;
 const failures: string[] = [];
@@ -331,6 +332,20 @@ check("retains kickoff times after stripping fixture IDs", sportybetRows.fixture
 check(
   "preserves team names beginning with four-digit years",
   parseFixtureText("1860 Munich vs Borussia Dortmund").fixtures[0]?.home === "1860 Munich",
+);
+const currentSeasonCompetition = {
+  ...dataset.competitions[0],
+  id: "sm:271:27896",
+  seasonId: "27896",
+  seasonName: "2025/26",
+};
+const fixtureSeasonCompetitions = mapCompetitionsToFixtureSeasons([currentSeasonCompetition], [
+  { competitionId: "sm:271:27897", seasonId: "27897" },
+]);
+check(
+  "maps a fixture season to metadata for the same league",
+  fixtureSeasonCompetitions.get("sm:271:27897")?.seasonId === "27897" &&
+    fixtureSeasonCompetitions.get("sm:271:27897")?.name === currentSeasonCompetition.name,
 );
 
 const resolvable = dataset.fixtures.slice(0, 5).map((fixture) => {
