@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDataAvailability, getFixtureViews, getRecommendations } from "@/lib/data/store";
-import { parseFixtureText, resolveParsedLines } from "@/lib/imports/text";
+import {
+  MAX_IMPORT_FIXTURES,
+  MAX_IMPORT_TEXT_LENGTH,
+  parseFixtureText,
+  resolveParsedLines,
+} from "@/lib/imports/text";
 
 export const dynamic = "force-dynamic";
 
 const requestSchema = z.object({
-  text: z.string().min(1, "Submit at least one fixture line.").max(6000),
+  text: z.string().min(1, "Submit at least one fixture line.").max(MAX_IMPORT_TEXT_LENGTH),
 });
 
 export async function POST(request: Request) {
@@ -30,6 +35,13 @@ export async function POST(request: Request) {
   }
 
   const text = parseFixtureText(parsed.data.text);
+  if (text.fixtures.length > MAX_IMPORT_FIXTURES) {
+    return NextResponse.json(
+      { error: `Submit no more than ${MAX_IMPORT_FIXTURES} fixture lines at a time.` },
+      { status: 422 },
+    );
+  }
+
   const views = await getFixtureViews();
   const resolvable = views.map((view) => ({
     fixtureId: view.fixture.id,

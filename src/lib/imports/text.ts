@@ -21,11 +21,28 @@ export interface TextParseResult {
   warnings: string[];
 }
 
+export const MAX_IMPORT_TEXT_LENGTH = 30_000;
+export const MAX_IMPORT_FIXTURES = 100;
+
 const SEPARATOR = /\s+(?:vs\.?|v\.?|versus|–|—|-)\s+/i;
 const KICKOFF = /\b([0-2]?\d:[0-5]\d)\b/;
 const BRACKET_PREFIX = /^[[(]([^\])]+)[\])]\s*/;
 const TRAILING_COMPETITION = /\s*[([]([^\])]+)[\])]\s*$/;
-const BULLET_PREFIX = /^[-*•·]\s*/;
+const BULLET_PREFIX = /^(?:(?:\d{1,3}[.)])|[-*•·])\s*/;
+const TRAILING_ODDS = /(?:\s*[,;\t|]\s*|\s+)(?:@\s*)?(?:\(\s*)?\d{1,3}[.,]\d{1,3}(?:\s*\))?\s*$/;
+
+function stripTrailingOdds(value: string): { value: string; removed: boolean } {
+  const match = value.match(TRAILING_ODDS);
+  if (!match) return { value, removed: false };
+
+  return {
+    value: value
+      .slice(0, match.index)
+      .trim()
+      .replace(/\s+(?:[-–—]|[,;|:])\s*$/, ""),
+    removed: true,
+  };
+}
 
 export function parseFixtureText(text: string): TextParseResult {
   const fixtures: ParsedFixtureLine[] = [];
@@ -43,6 +60,11 @@ export function parseFixtureText(text: string): TextParseResult {
     const cleaned = line.replace(BULLET_PREFIX, "").trim();
     let competition: string | null = null;
     let working = cleaned;
+    let ignoredTrailingColumns = false;
+
+    const odds = stripTrailingOdds(working);
+    working = odds.value;
+    ignoredTrailingColumns ||= odds.removed;
 
     const bracket = working.match(BRACKET_PREFIX);
     if (bracket) {
@@ -55,6 +77,10 @@ export function parseFixtureText(text: string): TextParseResult {
       if (!competition) competition = trailing[1].trim();
       working = working.slice(0, trailing.index ?? working.length).trim();
     }
+
+    const oddsBeforeCompetition = stripTrailingOdds(working);
+    working = oddsBeforeCompetition.value;
+    ignoredTrailingColumns ||= oddsBeforeCompetition.removed;
 
     let kickoff: string | null = null;
     const kickoffMatch = working.match(KICKOFF);
@@ -70,7 +96,8 @@ export function parseFixtureText(text: string): TextParseResult {
     }
 
     const home = parts[0].trim().replace(/[,;]+$/, "");
-    const away = parts.slice(1).join(" ").trim().replace(/[,;]+$/, "");
+    const rawAway = parts.slice(1).join(" ").trim();
+    const away = rawAway.split(/[,\t;|]/, 1)[0].trim().replace(/[,;]+$/, "");
 
     if (!home || !away) {
       unresolved.push(line);
@@ -78,7 +105,7 @@ export function parseFixtureText(text: string): TextParseResult {
     }
 
     const lineWarnings: string[] = [];
-    if (/[,;]/.test(away)) {
+    if (ignoredTrailingColumns || /[,\t;|]/.test(rawAway)) {
       lineWarnings.push("Trailing odds or extra columns were ignored; only team names were used.");
     }
 

@@ -4,7 +4,7 @@ import { Card, CardBody, CardHead } from "@/components/ui";
 export const dynamic = "force-dynamic";
 
 const SHORTCUTS = [
-  { href: "/quick-analysis", title: "Quick analysis", description: "Resolve a fixture from a pasted list." },
+  { href: "/quick-analysis", title: "Quick analysis", description: "Resolve a pasted fixture list or searchable PDF." },
   { href: "/performance", title: "Model performance", description: "Review walk-forward validation and calibration." },
   { href: "/pipeline", title: "Data health", description: "Check live providers, sync status and data quality." },
   { href: "/bet-builder", title: "Bet builder", description: "Explore independent, modelled selections." },

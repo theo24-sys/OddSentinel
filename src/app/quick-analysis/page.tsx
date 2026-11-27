@@ -10,8 +10,8 @@ export default function QuickAnalysisPage() {
         <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-verify-600/80">Manual entry</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight md:text-3xl">Quick analysis</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-500">
-          Submit a coupon as plain text. The deterministic parser reads the fixture lines, resolves them against the
-          fixture database and returns the model view — no AI is required to get a probability.
+          Paste a list of fixtures or extract text from a searchable PDF. The deterministic parser resolves the games
+          against the fixture database and returns the model view — no AI is required to get a probability.
         </p>
       </header>
 
@@ -64,11 +64,10 @@ export default function QuickAnalysisPage() {
           </Card>
 
           <Card>
-            <CardHead title="SportyBet PDFs" hint="Next milestone" />
+            <CardHead title="PDF extraction" />
             <CardBody className="text-xs leading-relaxed text-ink-600">
-              The upload pipeline, OCR fallback and storage bucket are specified in the database migration and the
-              architecture notes, but PDF extraction is not wired in this build. Prices read from a PDF will be stored as
-              unverified until a user confirms them.
+              Selectable PDF text is extracted in your browser and added to the review box. Fixture names are used for
+              matching; prices and markets in the document are not imported. Scanned image-only PDFs need OCR.
             </CardBody>
           </Card>
         </div>

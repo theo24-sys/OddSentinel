@@ -1,8 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { type ChangeEvent, useState } from "react";
 import Link from "next/link";
 import { odds, pct, signedPct } from "@/lib/format";
+import { MAX_IMPORT_FIXTURES, MAX_IMPORT_TEXT_LENGTH } from "@/lib/imports/text";
+
+const MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024;
+const MAX_PDF_PAGES = 50;
 
 interface Highlight {
   selectionLabel: string;
@@ -37,9 +41,9 @@ interface ImportResponse {
   matches: MatchRow[];
 }
 
-const EXAMPLE = `Arsenal vs Chelsea
-[La Liga] Real Madrid vs Sevilla
-Gor Mahia vs Tusker 15:00`;
+const EXAMPLE = `1. Arsenal vs Chelsea 1.85
+2. [La Liga] Real Madrid vs Sevilla 15:00
+3. Gor Mahia vs Tusker`;
 
 const STATUS_TONE: Record<MatchRow["status"], string> = {
   matched: "border-verify-600/30 bg-verify-600/10 text-verify-700",
@@ -50,8 +54,76 @@ const STATUS_TONE: Record<MatchRow["status"], string> = {
 export function QuickAnalysisForm() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [extractingPdf, setExtractingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResponse | null>(null);
+
+  async function extractPdf(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+
+    setError(null);
+    setPdfNotice(null);
+    setResult(null);
+
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      setError("Choose a PDF file.");
+      return;
+    }
+    if (file.size > MAX_PDF_SIZE_BYTES) {
+      setError("PDFs must be 10 MB or smaller.");
+      return;
+    }
+
+    setExtractingPdf(true);
+    try {
+      const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
+      GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      const loadingTask = getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+      const pdf = await loadingTask.promise;
+      let extractedText = "";
+
+      try {
+        if (pdf.numPages > MAX_PDF_PAGES) {
+          throw new Error(`PDFs are limited to ${MAX_PDF_PAGES} pages.`);
+        }
+
+        const pageTexts: string[] = [];
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+          const page = await pdf.getPage(pageNumber);
+          const content = await page.getTextContent();
+          const pageText = content.items
+            .map((item) => ("str" in item ? `${item.str}${item.hasEOL ? "\n" : " "}` : ""))
+            .join("")
+            .trim();
+          pageTexts.push(pageText);
+          page.cleanup();
+        }
+        extractedText = pageTexts.filter(Boolean).join("\n").trim();
+      } finally {
+        await loadingTask.destroy();
+      }
+
+      if (!extractedText) {
+        throw new Error("No selectable text found. Scanned/image-only PDFs need OCR, which is not supported yet.");
+      }
+
+      const currentText = text.trim();
+      const combinedText = currentText ? `${currentText}\n${extractedText}` : extractedText;
+      if (combinedText.length > MAX_IMPORT_TEXT_LENGTH) {
+        throw new Error(`The extracted text exceeds the ${MAX_IMPORT_TEXT_LENGTH.toLocaleString()} character limit.`);
+      }
+
+      setText(combinedText);
+      setPdfNotice(`Extracted selectable text from ${pdf.numPages} page(s) of ${file.name}. Review it, then analyse.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not extract text from this PDF.");
+    } finally {
+      setExtractingPdf(false);
+    }
+  }
 
   async function submit() {
     setBusy(true);
@@ -70,7 +142,7 @@ export function QuickAnalysisForm() {
       }
       setResult(body);
     } catch (caught) {
-      setError((caught as Error).message);
+      setError(caught instanceof Error ? caught.message : "Could not analyse these fixtures.");
     } finally {
       setBusy(false);
     }
@@ -82,28 +154,52 @@ export function QuickAnalysisForm() {
         <div className="border-b border-ink-900/10 px-5 py-4">
           <h2 className="text-sm font-semibold tracking-tight">Quick match analysis</h2>
           <p className="mt-1 text-xs leading-relaxed text-ink-500">
-            Paste today&apos;s fixtures or coupon lines. One fixture per line, using{" "}
+            Paste up to {MAX_IMPORT_FIXTURES} games, one per line, using{" "}
             <span className="font-mono text-ink-700">Home vs Away</span>. Competition in brackets and a kickoff time are
-            optional.
+            optional; trailing decimal odds are ignored.
           </p>
         </div>
         <div className="space-y-3 px-5 py-4">
+          <label className="block text-xs font-medium text-ink-700">
+            Extract text from a PDF
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={extractPdf}
+              disabled={busy || extractingPdf}
+              className="mt-1.5 block w-full text-xs text-ink-600 file:mr-3 file:min-h-9 file:rounded-lg file:border-0 file:bg-ink-100 file:px-3 file:text-xs file:font-medium file:text-ink-800 hover:file:bg-ink-200 disabled:opacity-50"
+            />
+          </label>
+          <p className="text-[11px] leading-relaxed text-ink-500">
+            Extraction runs in your browser; the PDF is not uploaded or stored. Maximum 10 MB and 50 pages. Scanned
+            image-only PDFs require OCR.
+          </p>
+          {pdfNotice ? (
+            <p className="rounded-lg border border-verify-600/25 bg-verify-600/[0.06] px-3 py-2 text-xs text-verify-700">
+              {pdfNotice}
+            </p>
+          ) : null}
           <textarea
             value={text}
             onChange={(event) => setText(event.target.value)}
-            rows={8}
+            maxLength={MAX_IMPORT_TEXT_LENGTH}
+            disabled={busy || extractingPdf}
+            rows={12}
             spellCheck={false}
             placeholder={EXAMPLE}
             className="w-full resize-y rounded-md border border-ink-900/15 bg-surface px-3 py-2.5 font-mono text-xs leading-relaxed text-ink-900 outline-none placeholder:text-ink-500/70 focus:border-verify-600/40"
           />
+          <p className="text-right text-[10px] text-ink-500">
+            {text.length.toLocaleString()} / {MAX_IMPORT_TEXT_LENGTH.toLocaleString()} characters
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={submit}
-              disabled={busy || text.trim().length === 0}
+              disabled={busy || extractingPdf || text.trim().length === 0}
               className="min-h-11 rounded-xl border border-verify-600/40 bg-verify-600/10 px-3.5 text-xs font-medium text-verify-700 transition-colors hover:bg-verify-600/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {busy ? "Analysing…" : "Resolve and analyse"}
+              {extractingPdf ? "Extracting PDF…" : busy ? "Analysing…" : "Resolve and analyse"}
             </button>
             <button
               type="button"
@@ -140,9 +236,12 @@ export function QuickAnalysisForm() {
             <div className="rounded-md border border-caution-500/20 bg-caution-500/[0.05] px-4 py-3 text-[11px] text-caution-700/80">
               <p className="font-medium text-caution-700">Unreadable lines</p>
               <ul className="mt-1 space-y-0.5 font-mono">
-                {result.unresolved_lines.map((line) => (
-                  <li key={line}>{line}</li>
+                {result.unresolved_lines.slice(0, 20).map((line, index) => (
+                  <li key={`${line}-${index}`}>{line}</li>
                 ))}
+                {result.unresolved_lines.length > 20 ? (
+                  <li>…and {result.unresolved_lines.length - 20} more</li>
+                ) : null}
               </ul>
             </div>
           ) : null}
